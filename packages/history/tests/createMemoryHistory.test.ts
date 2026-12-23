@@ -131,6 +131,55 @@ describe('createMemoryHistory', () => {
     expect(history.location.state).toBe(newState)
   })
 
+  test('reports each traversal and stays inside of its entries', () => {
+    const history = createMemoryHistory({ initialEntries: ['/a', '/b', '/c'] })
+    const visits: Array<unknown> = []
+    history.subscribe(({ action, location }) => {
+      visits.push([action, location.pathname])
+    })
+
+    history.back()
+    history.forward()
+    history.go(-9)
+    history.go(9)
+    history.go(0)
+
+    expect(visits).toEqual([
+      [{ type: 'BACK' }, '/b'],
+      [{ type: 'FORWARD' }, '/c'],
+      [{ type: 'GO', index: -9 }, '/a'],
+      [{ type: 'GO', index: 9 }, '/c'],
+      [{ type: 'GO', index: 0 }, '/c'],
+    ])
+  })
+
+  test.each([
+    [undefined, '/c'],
+    [0, '/a'],
+    [1, '/b'],
+    [9, '/c'],
+    [-1, '/a'],
+  ])('starts at initialIndex %s', (initialIndex, pathname) => {
+    const history = createMemoryHistory({
+      initialEntries: ['/a', '/b', '/c'],
+      initialIndex,
+    })
+    expect(history.location.pathname).toBe(pathname)
+  })
+
+  test('counts its entries itself', () => {
+    const history = createMemoryHistory()
+    const stale = { key: 'stale', __TSR_key: 'stale', __TSR_index: 99 }
+
+    history.push('/a', stale)
+    expect(history.location.state.__TSR_index).toBe(1)
+    expect(history.location.state.__TSR_key).not.toBe('stale')
+
+    history.replace('/b', stale)
+    expect(history.location.state.__TSR_index).toBe(1)
+    expect(history.location.state.__TSR_key).not.toBe('stale')
+  })
+
   test('length', () => {
     const history = createMemoryHistory()
     expect(history.length).toBe(1)
@@ -190,6 +239,24 @@ describe('createMemoryHistory', () => {
     expect(blockerFn).toHaveBeenCalled()
 
     unblock()
+  })
+
+  test('asks its blockers one after the other until one blocks', async () => {
+    const history = createMemoryHistory()
+    const first = vi.fn(() => false)
+    const second = vi.fn(() => true)
+    const third = vi.fn(() => false)
+    for (const blockerFn of [first, second, third]) {
+      history.block({ blockerFn })
+    }
+
+    history.push('/a')
+    await new Promise((resolve) => setTimeout(resolve))
+
+    expect(history.location.pathname).toBe('/')
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledOnce()
+    expect(third).not.toHaveBeenCalled()
   })
 
   test('unblock removes blocker', async () => {
