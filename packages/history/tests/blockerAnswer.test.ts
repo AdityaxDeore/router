@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createBrowserHistory } from '../src'
 import type { RouterHistory } from '../src'
 
@@ -8,12 +8,16 @@ afterEach(() => {
   history.destroy()
 })
 
-/** Goes back like the button of the browser. */
-const goBack = () =>
+/** Goes back or forward like the buttons of the browser. */
+const go = (distance: -1 | 1) =>
   new Promise((resolve) => {
     window.addEventListener('popstate', resolve, { once: true })
-    window.history.back()
+    window.history.go(distance)
   })
+const goBack = () => go(-1)
+
+/** Gives a wrong answer the time to have an effect. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 describe('the answer of a blocker about the back button', () => {
   test.each([true, false])(
@@ -38,7 +42,7 @@ describe('the answer of a blocker about the back button', () => {
 
       await goBack()
       await vi.waitUntil(() => window.location.pathname === '/login')
-      await new Promise((resolve) => setTimeout(resolve, 20))
+      await settle()
       expect(window.location.pathname).toBe('/login')
       expect(history.location.pathname).toBe('/login')
       expect(paths).toEqual(['/login'])
@@ -69,4 +73,138 @@ describe('the answer of a blocker about the back button', () => {
     await vi.waitUntil(() => window.location.pathname === '/form')
     expect(blockerFn).toHaveBeenCalledTimes(2)
   })
+
+  describe('while the visitor or the app goes on', () => {
+    let answers: Array<(isBlocked: boolean) => void>
+    let unblock: () => void
+    const actions: Array<unknown> = []
+
+    beforeEach(() => {
+      history = createBrowserHistory()
+      for (const path of ['/home', '/list', '/form']) {
+        history.push(path)
+        history.flush()
+      }
+      answers = []
+      unblock = history.block({
+        enableBeforeUnload: false,
+        blockerFn: () =>
+          new Promise((resolve) => {
+            answers.push(resolve)
+          }),
+      })
+      actions.length = 0
+      history.subscribe(({ action }) => actions.push(action))
+    })
+
+    test('returns over two steps', async () => {
+      await goBack()
+      await goBack()
+      expect(window.location.pathname).toBe('/home')
+      answers[0]!(true)
+      await settle()
+      expect(window.location.pathname).toBe('/home')
+      answers[1]!(true)
+      await vi.waitUntil(() => window.location.pathname === '/form')
+      expect(history.location.pathname).toBe('/form')
+      expect(actions).toEqual([])
+
+      // The next press counts again.
+      unblock()
+      await goBack()
+      expect(history.location.pathname).toBe('/list')
+    })
+
+    test('leaves only when the last step is allowed', async () => {
+      await goBack()
+      await goBack()
+      answers[0]!(false)
+      await settle()
+      expect(history.location.pathname).toBe('/form')
+      answers[1]!(false)
+      await vi.waitUntil(() => history.location.pathname === '/home')
+      expect(window.location.pathname).toBe('/home')
+      expect(actions).toEqual([{ type: 'GO', index: -2 }])
+    })
+
+    test('does not reload the page that the visitor has returned to', async () => {
+      await goBack()
+      await go(1)
+      const nativeGo = vi.spyOn(window.history, 'go')
+      for (const answer of answers) {
+        answer(true)
+        await settle()
+      }
+      // `go(0)` reloads.
+      expect(nativeGo).not.toHaveBeenCalled()
+      nativeGo.mockRestore()
+      expect(window.location.pathname).toBe('/form')
+      expect(history.location.pathname).toBe('/form')
+
+      unblock()
+      await goBack()
+      expect(history.location.pathname).toBe('/list')
+    })
+
+    test.each([
+      ['push', '/list'],
+      ['replace', '/home'],
+    ] as const)(
+      'gives the entry of a %s its place',
+      async (method, previous) => {
+        await goBack()
+        history[method]('/done', {}, { ignoreBlocker: true })
+        answers[0]!(true)
+        await settle()
+        expect(window.location.pathname).toBe('/done')
+        expect(history.location.pathname).toBe('/done')
+
+        await goBack()
+        expect(window.location.pathname).toBe(previous)
+        answers[1]!(true)
+        await vi.waitUntil(() => window.location.pathname === '/done')
+        expect(history.location.pathname).toBe('/done')
+        expect(actions).toEqual([{ type: method.toUpperCase() }])
+      },
+    )
+
+    test('knows the entry to which the browser has returned', async () => {
+      await goBack()
+      answers[0]!(true)
+      // The browser is on its way back.
+      await Promise.resolve()
+      history.replace('/form?saved', {}, { ignoreBlocker: true })
+      await vi.waitUntil(() => window.location.pathname === '/form')
+
+      history.push('/done', {}, { ignoreBlocker: true })
+      history.flush()
+      await goBack()
+      expect(window.location.pathname).toBe('/form')
+      answers[1]!(true)
+      await vi.waitUntil(() => window.location.pathname === '/done')
+      expect(history.location.pathname).toBe('/done')
+    })
+  })
+})
+
+test('navigations that wait for a blocker follow each other', async () => {
+  history = createBrowserHistory()
+  history.push('/list')
+  history.flush()
+  const unblock = history.block({
+    enableBeforeUnload: false,
+    blockerFn: async () => false,
+  })
+  // The page of a record goes to its first tab.
+  history.push('/record')
+  history.replace('/record/letters')
+  await vi.waitUntil(() => window.location.pathname === '/record/letters')
+
+  unblock()
+  const subscriber = vi.fn()
+  history.subscribe(({ action, location }) =>
+    subscriber(action.type, location.pathname),
+  )
+  await goBack()
+  expect(subscriber.mock.calls).toEqual([['BACK', '/list']])
 })

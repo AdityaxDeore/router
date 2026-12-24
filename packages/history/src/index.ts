@@ -271,12 +271,22 @@ export function createBrowserHistory(opts?: {
         nativeHistory.state,
       ))
 
-  // Ensure there is always a key to start
-  if (!nativeHistory.state?.__TSR_key && !nativeHistory.state?.key) {
-    nativeHistory.replaceState(assignKeyAndIndex(0), '')
+  // The entry at which the router starts needs a key and an index.
+  if (!(nativeHistory.state?.[stateIndexKey] >= 0)) {
+    nativeHistory.replaceState(
+      { ...assignKeyAndIndex(0), ...nativeHistory.state },
+      '',
+    )
   }
 
+  // The entry that the router shows, and the one that the browser shows. They
+  // differ from a press of the back or forward button until the blockers let the
+  // router follow, or until the browser has returned.
   let currentLocation = parseLocation()
+  let browserLocation = currentLocation
+  // Other code can create an entry without an index.
+  const getIndex = (location: HistoryLocation) =>
+    location.state[stateIndexKey] || 0
 
   let nextPopIsGo = false
   let ignoreNextPop = false
@@ -330,8 +340,15 @@ export function createBrowserHistory(opts?: {
     // Otherwise parseHref below already produces the browser destination.
     const href = opts?.createHref && createHref(destHref)
 
+    // The updates of one tick make one entry. A replace keeps the index of its
+    // entry, also when it has none.
+    state[stateIndexKey] =
+      isPush && !next?.[2 /* is push */]
+        ? getIndex(browserLocation) + 1
+        : browserLocation.state[stateIndexKey]
+
     // Keep the optimistic location in the router's logical URL space.
-    currentLocation = parseHref(destHref, state)
+    browserLocation = currentLocation = parseHref(destHref, state)
 
     if (!next) {
       // Schedule an update to the browser history
@@ -359,46 +376,44 @@ export function createBrowserHistory(opts?: {
     // exemption here instead of carrying it into a later document navigation.
     ignoreNextBeforeUnload = false
 
+    const nextLocation = (browserLocation = parseLocation())
     if (ignoreNextPop) {
       ignoreNextPop = false
       return
     }
 
-    const nextLocation = parseLocation()
-    const delta =
-      nextLocation.state[stateIndexKey] - currentLocation.state[stateIndexKey]
+    const delta = getIndex(nextLocation) - getIndex(currentLocation)
     const type =
       nextPopIsGo || Math.abs(delta) !== 1
         ? 'GO'
         : delta < 0
           ? 'BACK'
           : 'FORWARD'
-    const action: SubscriberHistoryAction =
-      type === 'GO' ? { type, index: delta } : { type }
     const blockers = skipBlockerNextPop ? [] : history._getBlockers()
     nextPopIsGo = skipBlockerNextPop = false
 
-    const location = currentLocation
     for (const blocker of blockers) {
       const isBlocked = await blocker.blockerFn({
         currentLocation,
         nextLocation,
         action: type,
       })
-      if (currentLocation !== location) {
+      if (browserLocation !== nextLocation) {
         // Another navigation has already taken the place of this one.
         return
       }
       if (isBlocked) {
-        ignoreNextPop = true
-        nativeHistory.go(-delta)
-        history.notify(action)
+        // `go(0)` would reload the page.
+        if (delta) {
+          ignoreNextPop = true
+          nativeHistory.go(-delta)
+        }
         return
       }
     }
 
-    currentLocation = parseLocation()
-    history.notify(action)
+    currentLocation = nextLocation
+    history.notify(type === 'GO' ? { type, index: delta } : { type })
   }
 
   const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -470,7 +485,7 @@ export function createBrowserHistory(opts?: {
     nativeHistory[method] = (...args: Array<unknown>) => {
       original.apply(nativeHistory, args)
       if (!isFlushing && !history._ignoreSubscribers) {
-        currentLocation = parseLocation()
+        browserLocation = currentLocation = parseLocation()
         history.notify({ type })
       }
     }
@@ -532,6 +547,12 @@ export function createMemoryHistory(
   }
   // Start at one of the entries, by default at the last one.
   go(0)
+  const replaceState = (path: string, state: any) => {
+    // Another navigation can change the index while a blocker decides.
+    state[stateIndexKey] = index
+    states[index] = state
+    entries[index] = path
+  }
 
   return createHistory({
     getLocation: () => parseHref(entries[index]!, states[index]),
@@ -541,13 +562,9 @@ export function createMemoryHistory(
       if (++index < entries.length) {
         entries.length = states.length = index
       }
-      entries[index] = path
-      states[index] = state
+      replaceState(path, state)
     },
-    replaceState: (path, state) => {
-      states[index] = state
-      entries[index] = path
-    },
+    replaceState,
     go,
     back: () => go(-1),
     forward: () => go(1),

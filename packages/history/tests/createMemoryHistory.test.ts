@@ -259,6 +259,48 @@ describe('createMemoryHistory', () => {
     expect(third).not.toHaveBeenCalled()
   })
 
+  test('a navigation that waits for a blocker gets the place at which it is made', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/list'] })
+    history.block({ blockerFn: async () => false })
+    // The page of a record goes to its first tab.
+    history.push('/record')
+    history.replace('/record/letters')
+    await vi.waitUntil(() => history.location.pathname === '/record/letters')
+    expect(history.canGoBack()).toBe(true)
+    history.back()
+    expect(history.location.pathname).toBe('/list')
+    expect(history.canGoBack()).toBe(false)
+  })
+
+  test('a blocker sees the entry that the navigation creates', () => {
+    const history = createMemoryHistory({ initialEntries: ['/form'] })
+    const blockerFn = vi.fn(() => true)
+    history.block({ blockerFn })
+
+    history.push('/next', { from: 'menu' })
+    history.replace('/other')
+    expect(blockerFn.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          action: 'PUSH',
+          nextLocation: expect.objectContaining({
+            pathname: '/next',
+            state: expect.objectContaining({ from: 'menu', __TSR_index: 1 }),
+          }),
+        }),
+      ],
+      [
+        expect.objectContaining({
+          action: 'REPLACE',
+          nextLocation: expect.objectContaining({
+            pathname: '/other',
+            state: expect.objectContaining({ __TSR_index: 0 }),
+          }),
+        }),
+      ],
+    ])
+  })
+
   test('unblock removes blocker', async () => {
     const history = createMemoryHistory({ initialEntries: ['/'] })
     const blockerFn = vi.fn(() => true) // Always block

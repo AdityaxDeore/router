@@ -112,10 +112,28 @@ describe('createBrowserHistory', () => {
     expect(replaceState).not.toHaveBeenCalled()
     expect(pushState).toHaveBeenCalledTimes(1)
     expect(pushState).toHaveBeenCalledWith(
-      expect.objectContaining({ value: 2 }),
+      expect.objectContaining({ value: 2, __TSR_index: 1 }),
       '',
       '/second',
     )
+    history.destroy()
+  })
+
+  test('makes one entry of consecutive pushes', async () => {
+    const { history, pushState } = createBrowserHistoryHarness(undefined, 3)
+
+    history.push('/first')
+    history.push('/second')
+    await Promise.resolve()
+
+    expect(pushState).toHaveBeenCalledOnce()
+    expect(pushState).toHaveBeenCalledWith(
+      expect.objectContaining({ __TSR_index: 4 }),
+      '',
+      '/second',
+    )
+    history.push('/third')
+    expect(history.location.state.__TSR_index).toBe(5)
     history.destroy()
   })
 
@@ -449,21 +467,13 @@ describe('createBrowserHistory', () => {
 
     expect(blockerFn).toHaveBeenCalledOnce()
     expect(window.history.go.mock.calls).toEqual([[-2]])
-    expect(subscriber.mock.calls).toEqual([
-      [
-        {
-          action: { type: 'GO', index: 2 },
-          location: expect.objectContaining({ pathname: '/' }),
-        },
-      ],
-    ])
 
     // The browser returns to the page that has not been left.
     window.location.pathname = '/'
     window.history.state = { __TSR_index: 0, __TSR_key: 'initial' }
     await window.dispatchEvent({ type: 'popstate' })
     expect(blockerFn).toHaveBeenCalledOnce()
-    expect(subscriber).toHaveBeenCalledOnce()
+    expect(subscriber).not.toHaveBeenCalled()
 
     window.location.pathname = '/ahead'
     window.history.state = { __TSR_index: 1, __TSR_key: 'ahead' }
@@ -503,10 +513,13 @@ describe('createBrowserHistory', () => {
     const first = window.dispatchEvent({ type: 'popstate' })
     window.location.pathname = '/c'
     window.history.state = { __TSR_index: 2, __TSR_key: 'c' }
-    window.dispatchEvent({ type: 'popstate' })
+    const second = window.dispatchEvent({ type: 'popstate' })
 
     answers[0]!(false)
     await first
+    expect(history.location.pathname).toBe('/')
+    answers[1]!(false)
+    await second
     expect(history.location.pathname).toBe('/c')
     history.destroy()
   })
