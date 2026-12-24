@@ -2255,6 +2255,9 @@ export class RouterCore<
     manifest: Manifest | undefined
   }
 
+  /** The location that the server has rendered the document for. */
+  _document?: ParsedLocation
+
   serverSsr?: ServerSsr
 
   serverSsrLifecycle?: RouterSsrLifecycle
