@@ -458,12 +458,17 @@ export function createBrowserHistory(opts?: {
     } else {
       const blockers = _getBlockers()
       if (typeof document !== 'undefined' && blockers.length) {
+        const location = currentLocation
         for (const blocker of blockers) {
           const isBlocked = await blocker.blockerFn({
             currentLocation,
             nextLocation,
             action,
           })
+          if (currentLocation !== location) {
+            // Another navigation has already taken the place of this one.
+            return
+          }
           if (isBlocked) {
             ignoreNextPop = true
             win.history.go(-delta)
