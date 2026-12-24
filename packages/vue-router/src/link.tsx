@@ -375,7 +375,7 @@ function assignLinkProps(
     props.target = options.target
   }
   if (disabled) {
-    props.role = 'link'
+    props.role ??= 'link'
     props['aria-disabled'] = true
   }
   if (isActive) {
