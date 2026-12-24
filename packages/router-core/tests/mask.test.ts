@@ -763,7 +763,10 @@ describe('buildLocation - masked locations and the static location cache', () =>
     const buildFromEachSource = (opts: Record<string, unknown>) =>
       sources.map((source) =>
         router.buildLocation(
-          Object.assign(opts, { _fromLocation: source }) as any,
+          Object.assign(opts, {
+            _fromLocation: source,
+            _built: opts._built ?? [],
+          }) as any,
         ),
       )
     return { router, routeTree, buildFromEachSource }

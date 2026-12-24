@@ -1186,11 +1186,6 @@ export class RouterCore<
   processedTree!: ProcessedTree<TRouteTree, any, any>
   resolvePathCache!: SieveCache<string, string>
   _base!: WeakMap<ParsedLocation, LocationBase>
-  // Locations built without reading the current location, keyed by the stable
-  // options object a Link owns. Links pass a new object when their values change.
-  // Client only: server renders never repeat an options object, so server
-  // bundles fold `isServer` and drop the cache entirely.
-  private staticLocations: WeakMap<object, ParsedLocation> | undefined
   isServer!: boolean
   readonly pathParamsDecoder?: (encoded: string) => string
   protocolAllowlist!: Set<string>
@@ -1265,10 +1260,6 @@ export class RouterCore<
     // Resolved on its own so that a bundle folds its `isServer` constant.
     const detected = isServer ?? typeof document === 'undefined'
     this.isServer = options.isServer ?? detected
-    // `isServer` is a per-bundle constant, so server builds drop the cache.
-    if (!(isServer ?? this.isServer)) {
-      this.staticLocations = new WeakMap()
-    }
 
     this.protocolAllowlist = new Set(
       options.protocolAllowlist ?? DEFAULT_PROTOCOL_ALLOWLIST,
@@ -1380,9 +1371,10 @@ export class RouterCore<
   setRoutes(caches: RouteTreeCaches<TRouteTree>) {
     Object.assign(this, caches)
     this._base = new WeakMap()
-    // `update` starts a new cache itself. Hot reloading only comes here.
-    if (process.env.NODE_ENV !== 'production' && this.staticLocations) {
-      this.staticLocations = new WeakMap()
+    // A link reuses the location that it built with the same router options.
+    // `update` replaces them itself, hot reloading only comes here.
+    if (process.env.NODE_ENV !== 'production') {
+      this.options = { ...this.options }
     }
 
     const notFoundRoute = this.options.notFoundRoute
@@ -1677,11 +1669,12 @@ export class RouterCore<
    * @link https://tanstack.com/router/latest/docs/framework/react/api/router/RouterType#buildlocation-method
    */
   buildLocation: BuildLocationFn = (opts) => {
-    if (!(isServer ?? this.isServer)) {
-      const cached = this.staticLocations!.get(opts)
-      if (cached) {
-        return cached
-      }
+    const built = opts._built
+    if (
+      !(isServer ?? this.isServer) &&
+      built?.[0 /* options */] === this.options
+    ) {
+      return built[1 /* location */]!
     }
 
     // Set by `current()` whenever a build reads the current location. A
@@ -1746,9 +1739,10 @@ export class RouterCore<
         this.resolvePathCache,
       )
 
-      const destRoute = this.routesByPath[
-        trimPathRight(nextTo) as keyof typeof this.routesByPath
-      ] as AnyRoute | undefined
+      const destRoute: AnyRoute | undefined =
+        this.routesByPath[
+          trimPathRight(nextTo) as keyof RoutesByPath<TRouteTree>
+        ]
 
       // In the path of a URL, `$` is an ordinary character. `matchRoute` keeps
       // the template.
@@ -1928,9 +1922,10 @@ export class RouterCore<
 
     // A mask that reads the current location marks the whole result through
     // `usedCurrent`. Route masks belong to the route tree and options, whose
-    // updates replace the cache.
-    if (!(isServer ?? this.isServer) && !usedCurrent && opts._fromLocation) {
-      this.staticLocations!.set(opts, next)
+    // updates replace the options.
+    if (!(isServer ?? this.isServer) && built && !usedCurrent) {
+      built[0 /* options */] = this.options
+      built[1 /* location */] = next
     }
 
     return next
@@ -2038,6 +2033,8 @@ export class RouterCore<
     const location = this.buildLocation({
       ...options,
       _includeValidateSearch: true,
+      // The search of a link is not validated.
+      _built: undefined,
     })
 
     this._pendingLocation = location as ParsedLocation<
