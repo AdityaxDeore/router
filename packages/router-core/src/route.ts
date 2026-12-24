@@ -732,13 +732,12 @@ export interface Route<
   >
   /** @internal */
   _lazy?: Promise<void> | true
+  /** The route and everything above it, from the root on. @internal */
+  _branch: ReadonlyArray<AnyRoute>
   /** @internal */
-  _branch?: ReadonlyArray<AnyRoute>
-  /** @internal */
-  _interpolation?: RouteInterpolation
-  rank: number
+  _interpolation?: RouteInterpolation | false
   to: TrimPathRight<TFullPath>
-  init: (originalIndex: number) => void
+  init: () => void
   update: (
     options: UpdatableRouteOptions<
       TParentRoute,
@@ -1697,8 +1696,6 @@ export class BaseRoute<
 
   // Optional
   children?: TChildren
-  originalIndex?: number
-  rank!: number
   lazyFn?: () => Promise<
     LazyRoute<
       Route<
@@ -1726,9 +1723,9 @@ export class BaseRoute<
   /** @internal */
   _lazy?: Promise<void> | true
   /** @internal */
-  _branch?: ReadonlyArray<AnyRoute>
+  _branch!: ReadonlyArray<AnyRoute>
   /** @internal */
-  _interpolation?: RouteInterpolation
+  _interpolation?: RouteInterpolation | false
   constructor(
     options?: RouteOptions<
       TRegister,
@@ -1778,11 +1775,7 @@ export class BaseRoute<
     THandlers
   >
 
-  init = (originalIndex: number): void => {
-    this.originalIndex = originalIndex
-    // Rebuilding a tree can change the ancestors of an existing route.
-    this._branch = undefined
-
+  init = (): void => {
     const options = this.options as
       | (RouteOptions<
           TRegister,
@@ -1807,6 +1800,9 @@ export class BaseRoute<
     const isRoot = !options?.path && !options?.id
 
     this.parentRoute = this.options.getParentRoute?.()
+    // Rebuilding a tree can change the ancestors of an existing route.
+    this._branch = [...(this.parentRoute?._branch ?? []), this as any]
+    this._interpolation = undefined
 
     if (isRoot) {
       this._path = rootRouteId as TPath
@@ -2137,7 +2133,6 @@ export interface RouteLike {
   isRoot?: boolean
   path?: string
   fullPath: string
-  rank?: number
   parentRoute?: RouteLike
   children?: Array<RouteLike>
   options?: {

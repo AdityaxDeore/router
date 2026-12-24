@@ -19,8 +19,6 @@ import {
   replaceEqualDeep,
 } from './utils'
 import {
-  buildRouteBranch,
-  findFlatMatch,
   findRouteMatch,
   findSingleMatch,
   parseSegments,
@@ -29,6 +27,7 @@ import {
 } from './new-process-route-tree'
 import {
   compileDecodeCharMap,
+  getRouteSegments,
   interpolatePath,
   resolvePath,
   trimPath,
@@ -42,7 +41,6 @@ import {
 import { isNotFound } from './not-found'
 import { setupScrollRestoration } from './scroll-restoration'
 import { defaultParseSearch, defaultStringifySearch } from './searchParams'
-import { rootRouteId } from './root'
 import { isRedirect } from './redirect'
 import {
   abort,
@@ -1373,13 +1371,8 @@ export class RouterCore<
   }
 
   buildRouteTree(): RouteTreeCaches<TRouteTree> {
-    const result = processRouteTree(this.routeTree, this.options.caseSensitive)
-    if (this.options.routeMasks) {
-      processRouteMasks(this.options.routeMasks, result.processedTree)
-    }
-
     return {
-      ...result,
+      ...processRouteTree(this.routeTree, this.options.caseSensitive),
       resolvePathCache: createSieveCache(1000),
     }
   }
@@ -1395,11 +1388,7 @@ export class RouterCore<
     const notFoundRoute = this.options.notFoundRoute
 
     if (notFoundRoute) {
-      notFoundRoute.init(99999999999)
-      if (this.routesById[notFoundRoute.id] !== notFoundRoute) {
-        // Standalone legacy fallbacks are not processed by the matching tree.
-        notFoundRoute._interpolation = parseSegments(false, notFoundRoute, 0)
-      }
+      notFoundRoute.init()
       this.routesById[notFoundRoute.id] = notFoundRoute
     }
   }
@@ -1568,10 +1557,11 @@ export class RouterCore<
 
       // Match identity must only use the raw params captured from the URL.
       const usedParams: Record<string, unknown> = createNull()
-      const pathname = route._interpolation
+      const segments = getRouteSegments(route)
+      const pathname = segments
         ? interpolatePath(
             route.fullPath,
-            route._interpolation,
+            segments,
             rawParams,
             this.pathParamsDecoder,
             usedParams,
@@ -1762,10 +1752,14 @@ export class RouterCore<
 
       // In the path of a URL, `$` is an ordinary character. `matchRoute` keeps
       // the template.
-      const isTemplate = !dest.leaveParams && nextTo.includes('$')
+      const segments =
+        !dest.leaveParams &&
+        (destRoute
+          ? getRouteSegments(destRoute)
+          : nextTo.includes('$') && parseSegments(nextTo))
       const destRoutes = destRoute
-        ? (destRoute._branch ??= buildRouteBranch(destRoute))
-        : isTemplate
+        ? destRoute._branch
+        : segments
           ? // Route templates must match routesByPath exactly. A miss here is a
             // typed destination mismatch, not a concrete URL to route-match.
             []
@@ -1773,12 +1767,7 @@ export class RouterCore<
 
       let nextPathname = nextTo
       // A path without params never reads them.
-      if (isTemplate) {
-        // One parsed template serves both trailing-slash variants.
-        const interpolation =
-          destRoute?._interpolation ??
-          parseSegments(false, { fullPath: nextTo }, 0)
-
+      if (segments) {
         let nextParams: Record<string, unknown> | undefined
         for (const { options } of destRoutes) {
           const fn = options.params?.stringify ?? options.stringifyParams
@@ -1804,11 +1793,11 @@ export class RouterCore<
         }
         nextPathname = interpolatePath(
           nextTo,
-          interpolation,
+          segments,
           nextParams ??
             resolveNextParams(
               dest.params,
-              needsInheritedParams(dest.params, interpolation)
+              needsInheritedParams(dest.params, segments)
                 ? currentMatch()[2 /* params */]
                 : EMPTY_RECORD,
             ),
@@ -1922,9 +1911,11 @@ export class RouterCore<
     if (opts.mask) {
       next.maskedLocation = build(opts.mask, opts.mask.from)
     } else if (this.options.routeMasks) {
-      const match = findFlatMatch<RouteMask<TRouteTree>>(
+      const match = findRouteMatch<RouteMask<TRouteTree>>(
         next.pathname,
-        this.processedTree,
+        (this.processedTree.masks ??= processRouteMasks(
+          this.options.routeMasks,
+        )),
       )
       if (match) {
         next.maskedLocation = build({
@@ -2404,8 +2395,8 @@ function matchPathname(
   const path = trimPathRight(pathname)
   const match = findRouteMatch(path, router.processedTree, true)
   const foundRoute = match?.route
-  const route = foundRoute ?? router.routesById[rootRouteId]!
-  const branch = (route._branch ??= buildRouteBranch(route))
+  const route = foundRoute ?? router.routeTree
+  const branch = route._branch
   const params = match?.rawParams
   const isMissing = params ? route.path !== '/' && params['**'] : path
   const { notFoundRoute } = router.options
@@ -2438,10 +2429,10 @@ function resolveNextParams(
 
 // Inherited params are read by param updaters and by template keys the
 // destination leaves open.
-function needsInheritedParams(spec: any, interpolation: RouteInterpolation) {
+function needsInheritedParams(spec: any, segments: RouteInterpolation) {
   return (
     typeof spec === 'function' ||
-    interpolation.some(
+    segments.some(
       (part) =>
         typeof part !== 'string' &&
         !(spec && hasOwn.call(spec, part[1 /* key */])),
