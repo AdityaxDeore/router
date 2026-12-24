@@ -21,20 +21,25 @@ export function useNavigate<
   }) as UseNavigateResult<TDefaultFrom>
 }
 
-export function Navigate<
+/** Navigates as soon as it is mounted, see `NavigateOptions` for its props. */
+export const Navigate = /* @__PURE__ */ Vue.defineComponent({
+  name: 'Navigate',
+  inheritAttrs: false,
+  setup(_, { attrs }) {
+    const { navigate } = useRouter()
+
+    Vue.onMounted(() => {
+      navigate({ ...attrs })
+    })
+
+    return () => null
+  },
+}) as unknown as <
   TRouter extends AnyRouter = RegisteredRouter,
   const TFrom extends string = string,
   const TTo extends string | undefined = undefined,
   const TMaskFrom extends string = TFrom,
   const TMaskTo extends string = '',
->(props: NavigateOptions<TRouter, TFrom, TTo, TMaskFrom, TMaskTo>): null {
-  const { navigate } = useRouter()
-
-  Vue.onMounted(() => {
-    navigate({
-      ...props,
-    })
-  })
-
-  return null
-}
+>(
+  props: NavigateOptions<TRouter, TFrom, TTo, TMaskFrom, TMaskTo>,
+) => null
