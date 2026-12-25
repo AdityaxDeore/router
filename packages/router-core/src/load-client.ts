@@ -435,8 +435,8 @@ function startLoader(
         ) ?? [],
       )
       // Only a failure that a load waits for is reported.
-      if (outcome[0 /* kind */] === ERROR && flight[2 /* leases */]) {
-        outcome = normalizeError(route, outcome[1 /* error */])
+      if (flight[2 /* leases */]) {
+        outcome = normalizeError(route, outcome[1])
       }
     }
     return outcome
@@ -841,7 +841,6 @@ async function executeClientLane(
     if (preload && routeOptions.preload === false) {
       reload = false
     }
-    const blocking = reload && !background
     let target = match
     if (background) {
       // What is shown stays invalid until its refresh replaces it.
@@ -865,13 +864,11 @@ async function executeClientLane(
           loader(loaderContext(target, route, abortController, readParent())),
         )
       flight[2 /* leases */]++
-      if (target._flight) {
-        tx[6 /* reserved */].push({ _flight: target._flight })
-      }
+      tx[6 /* reserved */].push({ _flight: target._flight })
       target._flight = flight
       target.abortController = flight[1 /* controller */]
       setFetching(router, tx, target, 'loader')
-      if (blocking) {
+      if (!background) {
         missing++
       }
       outcome = flight[0 /* outcome */].then((settled) => {
@@ -886,7 +883,7 @@ async function executeClientLane(
           // The data can be used again even if this load never commits, unless
           // the cache changed since it was planned or the page has it already.
           if (
-            blocking &&
+            !background &&
             !signal.aborted &&
             cached === plannedCacheMatch &&
             (router._committed[index] as WorkMatch | undefined)?._flight !==
@@ -903,10 +900,10 @@ async function executeClientLane(
               releaseLoaders(router, [cached])
             }
           }
-          if (blocking) {
-            arrived()
-          } else {
+          if (background) {
             target.status = 'success'
+          } else {
+            arrived()
           }
         } else {
           // Old data can stay on screen, but it has to load again.
@@ -958,7 +955,7 @@ async function executeClientLane(
         match.status = 'pending'
         needsMore ??= missing > 1 || !pages[index]
       }
-    } else if (blocking) {
+    } else {
       match.status = 'success'
     }
     parentLoad = outcome
