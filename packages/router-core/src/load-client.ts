@@ -217,11 +217,6 @@ export type LoadTransaction = [
   refreshing: Array<AnyRouteMatch>,
   /** What else keeps loaders alive until this load has planned its own. */
   reserved: Array<LoaderUser>,
-  /**
-   * Dev-only HMR refresh mode: a load that replaces this one rematerializes
-   * too, until this publication is acknowledged.
-   */
-  refresh?: boolean,
 ]
 
 export type PendingSession = [
@@ -240,7 +235,6 @@ export type PendingSession = [
 type CoordinatorRouter = AnyRouter & {
   /** Active speculative lanes retained for cancellation, invalidation, and cache clearing. */
   _preloads?: Map<AbortController, Array<AnyRouteMatch>>
-  _refreshNextLoad?: boolean
 }
 
 /** A loader or route-file import that the lane waits for. */
@@ -814,12 +808,7 @@ async function executeClientLane(
       }
       // A navigation also joins a loader that already runs for data it would
       // not reload itself.
-      if (
-        (reload || (!preload && configured === undefined)) &&
-        !(
-          process.env.NODE_ENV !== 'production' && router._tx?.[7 /* refresh */]
-        )
-      ) {
+      if (reload || (!preload && configured === undefined)) {
         const flight = router._flights?.get(match.id)
         if (flight && flight !== match._flight) {
           donor = flight
@@ -1304,41 +1293,37 @@ export function commitMatches(
   const cached = new Map<string, AnyRouteMatch>()
   // Committed matches are cached as copies without their loader.
   const departing = [...previous]
-  if (process.env.NODE_ENV === 'production' || !tx[7 /* refresh */]) {
-    const now = Date.now()
-    const keep = (match: WorkMatch, isCached?: boolean) => {
-      const { options } = getRoute(router, match)
-      if (
-        match.status === 'success' &&
-        !superseded.has(match.id) &&
-        options.loader &&
-        now - match.updatedAt <
-          (match.preload
-            ? (options.preloadGcTime ??
-              router.options.defaultPreloadGcTime ??
-              300_000)
-            : (options.gcTime ?? router.options.defaultGcTime ?? 300_000))
-      ) {
-        cached.set(
-          match.id,
-          isCached
-            ? match
-            : ({
-                ...match,
-                context: {},
-                _flight: undefined,
-              } as WorkMatch),
-        )
-      } else if (isCached) {
-        departing.push(match)
-      }
+  const now = Date.now()
+  const keep = (match: WorkMatch, isCached?: boolean) => {
+    const { options } = getRoute(router, match)
+    if (
+      match.status === 'success' &&
+      !superseded.has(match.id) &&
+      options.loader &&
+      now - match.updatedAt <
+        (match.preload
+          ? (options.preloadGcTime ??
+            router.options.defaultPreloadGcTime ??
+            300_000)
+          : (options.gcTime ?? router.options.defaultGcTime ?? 300_000))
+    ) {
+      cached.set(
+        match.id,
+        isCached
+          ? match
+          : ({
+              ...match,
+              context: {},
+              _flight: undefined,
+            } as WorkMatch),
+      )
+    } else if (isCached) {
+      departing.push(match)
     }
-    // A newer cached generation wins over a same-ID departure.
-    previous.forEach((match) => keep(match))
-    previousCached.forEach((match) => keep(match, true))
-  } else {
-    departing.push(...previousCached.values())
   }
+  // A newer cached generation wins over a same-ID departure.
+  previous.forEach((match) => keep(match))
+  previousCached.forEach((match) => keep(match, true))
   // The lane becomes committed before publication can synchronously reenter.
   tx[3 /* matches */] = []
   router._cache = cached
@@ -1441,9 +1426,6 @@ async function runClientTransaction(
   // Only a redirect is a tuple.
   if (typeof result === 'object') {
     if (router._tx === tx) {
-      if (process.env.NODE_ENV !== 'production' && tx[7 /* refresh */]) {
-        router._refreshNextLoad = true
-      }
       await followRedirect(router, tx, result)
     }
     return
@@ -1479,9 +1461,6 @@ async function runClientTransaction(
       emit('onLoad')
       emit('onBeforeRouteMount')
     }, matches)
-    if (process.env.NODE_ENV !== 'production') {
-      tx[7 /* refresh */] = false
-    }
     // Publish background matches only after the foreground acknowledgement.
     // Otherwise fast work can replace the acknowledged generation
     // before the framework commits it and strand the navigation.
@@ -1504,10 +1483,6 @@ export async function loadClientRoute(
   router: CoordinatorRouter,
   opts?: { sync?: boolean },
 ): Promise<void> {
-  let rematerialize = false
-  if (process.env.NODE_ENV !== 'production') {
-    rematerialize = !!router._refreshNextLoad || !!router._tx?.[7 /* refresh */]
-  }
   // The same URL can lead to another page or make other links, because rewrites
   // and search middleware can read more than the URL, like who has signed in.
   const location = router.updateLatestLocation()
@@ -1535,12 +1510,7 @@ export async function loadClientRoute(
   // The first load after a hydration continues the lane that it restored.
   const [controller, matches, resolvedPrefix] = router._handoff?.() || [
     preflight,
-    process.env.NODE_ENV !== 'production' && rematerialize
-      ? router.matchRoutes(location, {
-          _controller: preflight,
-          _rematerialize: true,
-        })
-      : router.matchRoutes(location, { _controller: preflight }),
+    router.matchRoutes(location, { _controller: preflight }),
   ]
   if (preflight.signal.aborted) {
     return router._settled
@@ -1563,10 +1533,6 @@ export async function loadClientRoute(
   ]
   retainLoaders([...matches, ...tx[6 /* reserved */]])
   const settled = settling(router)
-  if (process.env.NODE_ENV !== 'production' && rematerialize) {
-    tx[7 /* refresh */] = true
-    router._refreshNextLoad = undefined
-  }
   const previousOwner = router._tx
   router._tx = tx
   if (previousOwner) {
@@ -1597,19 +1563,15 @@ export async function loadClientRoute(
 export async function refreshClientRoute(
   router: CoordinatorRouter,
 ): Promise<void> {
-  const pending = router._tx
-  if (
-    pending &&
-    !pending[7 /* refresh */] &&
-    router.stores.status.get() === 'pending'
-  ) {
-    await router._settled
-  }
-  // Existing owners remain presented but cannot donate stale work.
-  router._committed = [...router._committed]
+  // No load can use what the old code made: a match is only used again by its
+  // id, and only its successful state is cached. The page stays on screen.
+  router._committed = router._committed.map((match) => ({
+    ...match,
+    id: '',
+    status: 'pending',
+  }))
   router._flights?.clear()
   router.clearCache()
-  router._refreshNextLoad = true
   await loadClientRoute(router, { sync: true })
 }
 
@@ -1645,13 +1607,6 @@ export async function preloadClientRoute<
     TMaskTo
   >,
 ): Promise<Array<AnyRouteMatch> | undefined> {
-  if (
-    process.env.NODE_ENV !== 'production' &&
-    ((router as CoordinatorRouter)._refreshNextLoad ||
-      router._tx?.[7 /* refresh */])
-  ) {
-    return
-  }
   let location = router.buildLocation(
     opts as Parameters<typeof router.buildLocation>[0],
   )
@@ -1676,12 +1631,7 @@ export async function preloadClientRoute<
       return matches
     }
     // Only a redirect within the app has a location.
-    if (
-      !result[2 /* location */] ||
-      (process.env.NODE_ENV !== 'production' &&
-        ((router as CoordinatorRouter)._refreshNextLoad ||
-          router._tx?.[7 /* refresh */]))
-    ) {
+    if (!result[2 /* location */]) {
       return
     }
     location = result[2 /* location */]

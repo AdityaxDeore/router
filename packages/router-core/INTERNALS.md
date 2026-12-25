@@ -84,7 +84,6 @@ The main authorities are:
 | Flight lease                 | Ownership keeping that loader work alive                            |
 | Pending session              | One reveal/minimum-visible deadline and its current owner           |
 | React acknowledgement slot   | The one requested publication whose render may settle a transition  |
-| Refresh transaction          | Forced rematerialization                                            |
 | Request signal               | Lifetime of one server request and any accepted SSR stream          |
 | Accepted SSR stream response | Cleanup ownership transferred from the handler to the response body |
 
@@ -501,12 +500,12 @@ stays on the page: the committed match with the same ID is a success. A page tha
 shows a failure, or is hidden by one, does not show its data. The next navigation
 refreshes it.
 
-Every eligible successful blocking loader task from a foreground navigation,
-development refresh, or preload attempts cache admission immediately after loader
-settlement. It does not wait for component readiness, whole-lane reduction,
-projection, commit, or render acknowledgement. The cache receives a
-non-terminal copy with merged context removed and an additional flight lease;
-the private lane keeps its own match and lease until it commits or is discarded.
+Every eligible successful blocking loader task from a foreground navigation or
+preload attempts cache admission immediately after loader settlement. It does not
+wait for component readiness, whole-lane reduction, projection, commit, or render
+acknowledgement. The cache receives a non-terminal copy with merged context
+removed and an additional flight lease; the private lane keeps its own match and
+lease until it commits or is discarded.
 If a navigation is superseded, a settled cached generation therefore survives
 the lane's lease release, while an unresolved loader has no cache owner and is
 aborted when its last consumer releases it. Navigation-produced entries retain
@@ -514,10 +513,7 @@ normal navigation staleness and GC semantics rather than becoming synthetic
 preloads.
 
 Background loader candidates remain private until their exact transaction and
-committed base authorize background publication. A development refresh may
-admit successful loader work while its lane is private, but refresh commit
-discards every cache generation instead of preserving stale rematerialization
-inputs.
+committed base authorize background publication.
 
 It is valid for cached loader data to have been produced under context from an
 older `beforeLoad` generation. Loaders are the cache boundary; guards are not.
@@ -1188,25 +1184,16 @@ cancel the current transaction, so an active navigation loader that settles
 afterward may establish a new cache generation. Invalidation is the API that
 replaces active semantic generations.
 
-Development refresh is deliberately aggressive about reuse. It removes all
-loader flights from discovery, discards active preloads and cache entries, and
-rematches with committed/cache reuse disabled so obsolete params, context,
-loader data, or projected assets cannot seed the refreshed lane. Selected cache
-and preload resources are detached before their controllers are aborted. A
-refresh also replaces the committed array, which refuses a hydration handoff.
+Development refresh is an ordinary load that finds nothing to use again. Before it
+starts, all loader flights leave discovery, active preloads and cache entries are
+discarded, and the committed matches are replaced by copies without an ID and a
+success, so the params, context, loader data, or projected assets that the old
+code made cannot seed any later lane. The page on screen stays. The new array
+also refuses a hydration handoff.
 
-Before publication, a failed or superseded refresh leaves the painted
-presentation alone because its candidate is still private. Once published, the
-refresh is the accepted semantic and presentation generation even while exact
-framework acknowledgement is pending. Publication uses the ordinary commit
-ownership transfer, releases the replaced generation immediately, and retains no
-prior cache or presentation checkpoint.
-
-A rapid successor refresh rematerializes again, settles the older framework
-receipt as `false`, and owns convergence and public completion through the same
-`_tx` and `_settled` promise as ordinary navigation. Taking over also releases
-the private background work of the older transaction. No refresh has authority to
-restore a predecessor or settle the router for a successor.
+Everything after that is what a navigation does: a refresh replaces a navigation
+that still loads, another load that replaces the refresh runs or joins loaders of
+the new code, and so do preloads that start meanwhile.
 
 ## Speculative preloading
 

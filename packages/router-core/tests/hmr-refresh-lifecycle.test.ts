@@ -97,7 +97,7 @@ describe('HMR route refresh', () => {
     expect(router.state.matches.at(-1)!.loaderData).toBe('new')
   })
 
-  test('retires refresh mode after an acknowledged publication', async () => {
+  test('a link can be preloaded after a refresh', async () => {
     const otherLoader = vi.fn(() => 'other data')
     const rootRoute = new BaseRootRoute({})
     const pageRoute = new BaseRoute({
@@ -118,11 +118,10 @@ describe('HMR route refresh', () => {
     await router._refreshRoute!()
     await router.preloadRoute({ to: '/other' })
 
-    // Nothing is preloaded while a refresh is running.
     expect(otherLoader).toHaveBeenCalledOnce()
   })
 
-  test('passes rematerialization to a reentrant preflight load', async () => {
+  test('a load that a hook of a refresh starts runs the new code', async () => {
     let generation = 1
     const loader = vi.fn(() => generation)
     const rootRoute = new BaseRootRoute({})
@@ -156,7 +155,7 @@ describe('HMR route refresh', () => {
     expect(router.state.matches.at(-1)?.loaderData).toBe(2)
   })
 
-  test('passes rematerialization to a load that supersedes refresh work', async () => {
+  test('a load that supersedes a refresh shows the data of the new code', async () => {
     let generation = 1
     let reenter = false
     let reentrantLoad: Promise<void> | undefined
@@ -186,11 +185,12 @@ describe('HMR route refresh', () => {
     await router._refreshRoute!()
     await reentrantLoad
 
-    expect(loader).toHaveBeenCalledTimes(3)
+    // The second load joins the loader of the refresh.
+    expect(loader).toHaveBeenCalledTimes(2)
     expect(router.state.matches.at(-1)?.loaderData).toBe(2)
   })
 
-  test('passes rematerialization through a refresh redirect', async () => {
+  test('the target of a redirect in a refresh runs the new code', async () => {
     let generation = 1
     let shouldRedirect = false
     const rootLoader = vi.fn(() => generation)
@@ -373,7 +373,7 @@ describe('HMR route refresh', () => {
     expect(router.state.matches.at(-1)?.routeId).toBe(destinationRoute.id)
   })
 
-  test('waits for an ordinary pending navigation before refreshing', async () => {
+  test('a refresh takes over a navigation that still loads', async () => {
     const destinationGate = createControlledPromise<void>()
     const destinationLoader = vi.fn(() => destinationGate)
     const rootRoute = new BaseRootRoute({})
@@ -417,7 +417,7 @@ describe('HMR route refresh', () => {
     expect(refreshSettled).toHaveBeenCalledOnce()
   })
 
-  test('does not adopt a preload created by HMR preflight hooks', async () => {
+  test('a preload that a hook of a refresh starts runs the new code', async () => {
     let generation = 1
     const rootRoute = new BaseRootRoute({})
     const pageRoute = new BaseRoute({

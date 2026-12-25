@@ -645,8 +645,6 @@ export interface MatchRoutesOpts {
   throwOnError?: boolean
   /** @internal */
   _controller?: AbortController
-  /** @internal */
-  _rematerialize?: boolean
 }
 
 /**
@@ -1581,10 +1579,8 @@ export class RouterCore<
       // from the committed generation for this route. Presentation stores are
       // deliberately not a semantic reuse authority.
       const existingMatch =
-        process.env.NODE_ENV !== 'production' && opts?._rematerialize
-          ? undefined
-          : (this._cache.get(id) ??
-            (previousMatch?.id === id ? previousMatch : undefined))
+        this._cache.get(id) ??
+        (previousMatch?.id === id ? previousMatch : undefined)
       const cause = previousMatch ? 'stay' : 'enter'
       // Carry parsed ancestors forward without mutating the raw route params.
       strictParams =
