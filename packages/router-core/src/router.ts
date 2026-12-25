@@ -10,7 +10,6 @@ import {
   decodePath,
   deepEqual,
   encodePathLikeUrl,
-  functionalUpdate,
   getUrlScheme,
   hasKeys,
   hasOwn,
@@ -1853,37 +1852,25 @@ export class RouterCore<
         destRoutes,
         opts._includeValidateSearch,
       )
-      const fromSearch = () => {
+      const currentSearch = () => {
         const search = currentMatch()[1 /* search */]
         return opts._includeValidateSearch && this.options.search?.strict
           ? validatedSearch(destRoutes, search)
           : search
       }
-      const resolveField = (
-        value: any,
-        key?: 'hash' | 'state',
-        fallback?: any,
-      ) =>
-        value === true
-          ? key
-            ? current()[key]
-            : fromSearch()
-          : typeof value === 'function'
-            ? value(key ? current()[key] : fromSearch())
-            : value || fallback
 
       // A literal search never reads the current one. The result is not
       // structurally shared with the current search: `parseLocation` keeps
       // equal nested values stable once the location is committed.
       const nextSearch: Record<string, unknown> = middlewares.length
-        ? applySearchMiddleware(middlewares, fromSearch(), dest)
-        : resolveField(dest.search, undefined, EMPTY_RECORD)
+        ? applySearchMiddleware(middlewares, currentSearch(), dest)
+        : resolveField(dest.search, currentSearch, EMPTY_RECORD)
 
       // Stringify the next search
       const searchStr = this.options.stringifySearch(nextSearch)
 
       // Resolve the next hash
-      const hash = resolveField(dest.hash, 'hash')
+      const hash = resolveField(dest.hash, () => current().hash, '')
 
       // Resolve the next hash string
       const hashStr = hash ? `#${hash}` : ''
@@ -1892,7 +1879,7 @@ export class RouterCore<
       // and, like the search, is not shared with it here.
       const nextState: HistoryState = resolveField(
         dest.state,
-        'state',
+        () => current().state,
         EMPTY_RECORD,
       )
 
@@ -1936,7 +1923,7 @@ export class RouterCore<
         search: nextSearch,
         searchStr,
         state: nextState as any,
-        hash: hash ?? '',
+        hash,
         external,
         unmaskOnReload: dest.unmaskOnReload,
         // Options that were made from another location can still have its mask.
@@ -2480,6 +2467,11 @@ function needsInheritedParams(spec: any, interpolation: RouteInterpolation) {
 
 const EMPTY_RECORD: Record<string, never> = Object.freeze({})
 
+/** `true` keeps the current value, a function updates it. */
+const resolveField = (spec: any, read: () => any, fallback: any): any =>
+  (spec === true ? read() : typeof spec === 'function' ? spec(read()) : spec) ||
+  fallback
+
 // TODO remove preSearchFilters and postSearchFilters in v2
 const applyFilters = (filters: Array<SearchFilter<any>> = [], search: any) =>
   filters.reduce((prev, filter) => filter(prev), search)
@@ -2551,14 +2543,8 @@ function applySearchMiddleware(
   ): any => {
     // no more middlewares left, return the current search
     if (index >= middlewares.length) {
-      if (!dest.search) {
-        return {}
-      }
-      if (dest.search === true) {
-        return currentSearch
-      }
-      const result = functionalUpdate(dest.search, currentSearch)
-      if (meta) {
+      const result = resolveField(dest.search, () => currentSearch, {})
+      if (meta && dest.search !== true) {
         meta.explicit = result
       }
       return result
