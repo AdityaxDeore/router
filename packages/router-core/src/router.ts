@@ -1941,12 +1941,10 @@ export class RouterCore<
         this.processedTree,
       )
       if (match) {
-        const { from: _from, params: maskParams, ...maskProps } = match.route
-
         next.maskedLocation = build({
-          ...maskProps,
+          ...match.route,
           // The mask reads the params of the location that it hides.
-          params: resolveNextParams(maskParams, match.rawParams),
+          params: resolveNextParams(match.route.params, match.rawParams),
         })
       }
     }
