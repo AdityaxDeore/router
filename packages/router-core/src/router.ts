@@ -2197,7 +2197,7 @@ export class RouterCore<
     discard(this, (match) => selected.has(match.id))
 
     this.shouldViewTransition = false
-    return this.load({ sync: opts?.sync })
+    return this.load(opts)
   }
 
   resolveRedirect(redirect: AnyRedirect): AnyRedirect {
