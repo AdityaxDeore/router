@@ -357,6 +357,10 @@ export interface RouterOptions<
    */
   context?: InferRouterContext<TRouteTree>
 
+  /**
+   * What a server adds to the parameters of every `beforeLoad` and `loader`.
+   * TanStack Start sets it for each request.
+   */
   additionalContext?: any
 
   /**

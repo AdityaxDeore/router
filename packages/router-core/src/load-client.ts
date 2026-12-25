@@ -729,7 +729,6 @@ async function executeClientLane(
     parentMatchPromise: parentMatchPromise as any,
     context: match.context,
     route,
-    ...router.options.additionalContext,
   })
 
   // Decides how a match gets its data, then starts that work and the import
@@ -1063,7 +1062,6 @@ async function executeClientLane(
         ...common!,
         search: match.search,
         context: match.context,
-        ...router.options.additionalContext,
       })
       // A synchronous guard costs no turn and needs no pending UI.
       if (isPromise(result)) {
