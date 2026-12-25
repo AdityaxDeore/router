@@ -1441,73 +1441,64 @@ export class RouterCore<
    * current router options, rewrite rules and search parser/stringifier.
    */
   parseLocation(
-    locationToParse: HistoryLocation,
+    { pathname, search, hash, href, state }: HistoryLocation,
     previousLocation?: ParsedLocation<FullSearchSchema<TRouteTree>>,
   ): ParsedLocation<FullSearchSchema<TRouteTree>> {
-    const parse = ({
-      pathname,
-      search,
-      hash,
-      href,
-      state,
-    }: HistoryLocation): ParsedLocation<FullSearchSchema<TRouteTree>> => {
-      let url: URL | undefined
-      // Most paths need no URL: there is no rewrite and nothing to encode, which
-      // are spaces, control characters and everything beyond ASCII.
-      if (this.rewrite || /[^!-~]/.test(pathname)) {
-        // The URL constructor normalizes the encoding of the history href; an
-        // input rewrite may then change the URL before it is parsed.
-        url = executeRewriteInput(this.rewrite, new URL(href, this.origin))
-        search = url.search
-        hash = url.hash
-      }
-
-      const parsedSearch = this.options.parseSearch(search)
-      const searchStr = this.options.stringifySearch(parsedSearch)
-      let publicHref = href
-      if (url) {
-        url.search = searchStr
-        href = getUrlPath(url)
-        // An input rewrite can expose a path like "//evil.example".
-        // Normalize it to "/evil.example" to keep it on the current origin.
-        pathname = normalizeProtocolRelative(url.pathname)
-      } else {
-        // A custom serializer may return a search string that is not encoded.
-        href = publicHref = encodePathLikeUrl(pathname + searchStr + hash)
-      }
-
-      return {
-        href,
-        publicHref,
-        pathname: decodePath(pathname),
-        external: false,
-        searchStr,
-        search: nullReplaceEqualDeep(
-          previousLocation?.search,
-          parsedSearch,
-        ) as any,
-        hash: decodePath(hash.slice(1)),
-        state: replaceEqualDeep(previousLocation?.state, state),
-      }
+    let url: URL | undefined
+    // Most paths need no URL: there is no rewrite and nothing to encode, which
+    // are spaces, control characters and everything beyond ASCII.
+    if (this.rewrite || /[^!-~]/.test(pathname)) {
+      // The URL constructor normalizes the encoding of the history href; an
+      // input rewrite may then change the URL before it is parsed.
+      url = executeRewriteInput(this.rewrite, new URL(href, this.origin))
+      search = url.search
+      hash = url.hash
     }
 
-    const location = parse(locationToParse)
+    const parsedSearch = this.options.parseSearch(search)
+    const searchStr = this.options.stringifySearch(parsedSearch)
+    let publicHref = href
+    if (url) {
+      url.search = searchStr
+      href = getUrlPath(url)
+      // An input rewrite can expose a path like "//evil.example".
+      // Normalize it to "/evil.example" to keep it on the current origin.
+      pathname = normalizeProtocolRelative(url.pathname)
+    } else {
+      // A custom serializer may return a search string that is not encoded.
+      href = publicHref = encodePathLikeUrl(pathname + searchStr + hash)
+    }
 
-    const { __tempLocation, __tempKey } = location.state
+    const location: ParsedLocation<FullSearchSchema<TRouteTree>> = {
+      href,
+      publicHref,
+      pathname: decodePath(pathname),
+      external: false,
+      searchStr,
+      search: nullReplaceEqualDeep(
+        previousLocation?.search,
+        parsedSearch,
+      ) as any,
+      hash: decodePath(hash.slice(1)),
+      state: replaceEqualDeep(previousLocation?.state, state),
+    }
+
+    const { __tempLocation, __tempKey, key, __TSR_key } = location.state
 
     if (__tempLocation && (!__tempKey || __tempKey === this.tempLocationKey)) {
       // A masked entry stores the real location in its state. That location is
       // presented, adopting the committed entry's keys, while the URL that was
       // written to history remains available as `maskedLocation`.
-      const parsedTempLocation = parse(
+      const realLocation = this.parseLocation(
         parseHref(__tempLocation.href, {
           ...__tempLocation.state,
-          key: location.state.key, // TODO: Remove in v2 - use __TSR_key instead
-          __TSR_key: location.state.__TSR_key,
+          key, // TODO: Remove in v2 - use __TSR_key instead
+          __TSR_key,
         }),
+        previousLocation,
       )
-      parsedTempLocation.maskedLocation = location
-      return parsedTempLocation
+      realLocation.maskedLocation = location
+      return realLocation
     }
     return location
   }
