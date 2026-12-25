@@ -96,6 +96,7 @@ import type {
   LoaderStaleReloadMode,
   MakeRemountDepsOptionsUnion,
   RouteMask,
+  SearchFilter,
   SearchMiddleware,
   SearchMiddlewareMeta,
 } from './route'
@@ -2490,6 +2491,10 @@ function needsInheritedParams(
 
 const EMPTY_RECORD: Record<string, never> = Object.freeze({})
 
+// TODO remove preSearchFilters and postSearchFilters in v2
+const applyFilters = (filters: Array<SearchFilter<any>> = [], search: any) =>
+  filters.reduce((prev, filter) => filter(prev), search)
+
 // Keep this separate from recursive execution to limit JIT compiler memory.
 // A counted loop instead of `for...of`: Maglev's inlined array iteration
 // deoptimizes on route option shapes and recompiles later, whereas indexed
@@ -2501,35 +2506,23 @@ function getSearchMiddlewares(
   const middlewares = [] as Array<SearchMiddleware<any>>
 
   for (let i = 0; i < destRoutes.length; i++) {
-    const routeOptions = destRoutes[i]!.options
-    if ('search' in routeOptions) {
-      if (routeOptions.search?.middlewares) {
-        middlewares.push(...routeOptions.search.middlewares)
-      }
-    }
-    // TODO remove preSearchFilters and postSearchFilters in v2
-    else if (routeOptions.preSearchFilters || routeOptions.postSearchFilters) {
-      const legacyMiddleware: SearchMiddleware<any> = ({ search, next }) => {
-        const nextSearch = routeOptions.preSearchFilters
-          ? routeOptions.preSearchFilters.reduce(
-              (prev, next) => next(prev),
-              search,
-            )
-          : search
-
-        const result = next(nextSearch)
-
-        return routeOptions.postSearchFilters
-          ? routeOptions.postSearchFilters.reduce(
-              (prev, next) => next(prev),
-              result,
-            )
-          : result
-      }
-      middlewares.push(legacyMiddleware)
+    const {
+      search,
+      preSearchFilters,
+      postSearchFilters,
+      validateSearch: routeValidateSearch,
+    } = destRoutes[i]!.options
+    if (search) {
+      middlewares.push(...(search.middlewares ?? []))
+    } else if (preSearchFilters || postSearchFilters) {
+      middlewares.push(({ search, next }) =>
+        applyFilters(
+          postSearchFilters,
+          next(applyFilters(preSearchFilters, search)),
+        ),
+      )
     }
 
-    const routeValidateSearch = routeOptions.validateSearch
     if (includeValidateSearch && routeValidateSearch) {
       const validate: SearchMiddleware<any> = ({ search, next, meta }) => {
         const result = next(search)
