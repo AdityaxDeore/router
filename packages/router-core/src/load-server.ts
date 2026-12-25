@@ -481,7 +481,6 @@ export async function loadServerRoute(
   router._serverResult = result
   router.batch(() => {
     router.stores.location.set(next)
-    router.stores.status.set('idle')
     if (result.type === 'render') {
       router._committed = result.matches
       router.stores.setMatches(result.matches)

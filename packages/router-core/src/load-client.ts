@@ -1703,9 +1703,6 @@ async function restoreLane(
   const miss = candidates.find((match) => match._notFound)
   if (miss) {
     await importViews(router, candidates, miss.index)
-    if (signal.aborted) {
-      return
-    }
     placeMiss(router, candidates, miss)
   }
   // How many matches the server finished, how many it knew, and how many of
@@ -1717,7 +1714,11 @@ async function restoreLane(
   let boundary: number | undefined
   // Whether that load has work to do for the match after the accepted ones.
   let isOpen: boolean | undefined
+  let context = router.options.context ?? {}
   for (const match of candidates) {
+    if (signal.aborted) {
+      return
+    }
     const { index } = match
     const route = getRoute(router, match)
     // A longer lane of the server belongs to another page, unless this one ends
@@ -1749,8 +1750,6 @@ async function restoreLane(
         isOpen = true
       }
     }
-    const parentContext =
-      candidates[index - 1]?.context ?? router.options.context ?? {}
     if (route.options.context) {
       try {
         match._ctx =
@@ -1764,7 +1763,7 @@ async function restoreLane(
               false,
             ),
             deps: match.loaderDeps,
-            context: parentContext,
+            context,
           }) || {}
       } catch {
         // Only a match that shows its own failure can do without its context.
@@ -1772,13 +1771,10 @@ async function restoreLane(
         // failure.
         isOpen ||= match.status === 'success'
       }
-      if (signal.aborted) {
-        return
-      }
     }
     // The pending UI of an open match can read its route context.
-    match.context = {
-      ...parentContext,
+    context = match.context = {
+      ...context,
       ...match._ctx,
       ...(!isOpen && dehydrated!.b),
     }
@@ -1819,10 +1815,6 @@ async function restoreLane(
       return lazy ? lazy.then(prepare) : prepare()
     }),
   )
-  if (signal.aborted) {
-    return
-  }
-
   await projectLane(router, candidates, signal, verified)
   if (signal.aborted) {
     return
@@ -1865,7 +1857,6 @@ async function restoreLane(
   router._entered = candidates.slice(0, accepted)
   router.batch(() => {
     router.stores.setMatches(presented)
-    router.stores.status.set('idle')
     if (boundary === undefined) {
       router.stores.resolvedLocation.set(location)
     }

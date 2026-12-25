@@ -409,6 +409,58 @@ describe('hydration asset currentness', () => {
     },
   )
 
+  test('leaves the location of the navigation that replaced it alone', async () => {
+    const page = createControlledPromise<string>()
+    const { router, gate, hydration } = await hydrateOldPage(
+      'a hydrate hook',
+      () => page,
+    )
+    const navigation = router.navigate({ to: '/new' })
+    // No app is mounted yet, so nobody follows the history.
+    router.history.push('/new#details')
+    gate.resolve(undefined)
+    await new Promise((resolve) => setTimeout(resolve))
+    router.history.back()
+
+    page.resolve('new page')
+    await hydration
+    await navigation
+    expect(router.history.location.href).toBe('/new')
+    expect(router.state.location.href).toBe('/new')
+  })
+
+  test('does not wait for a load that began before it', async () => {
+    const data = createControlledPromise<string>()
+    const root = new BaseRootRoute({})
+    const page = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/page',
+      loader: () => data,
+    })
+    const router = createTestRouter({
+      routeTree: root.addChildren([page]),
+      history: createMemoryHistory({ initialEntries: ['/page'] }),
+    })
+    installHydrationPayload(
+      mockWindow,
+      router.matchRoutes(router.stores.location.get()).map((match, index) => ({
+        i: dehydrateSsrMatchId(match.id),
+        s: 'success' as const,
+        ssr: true,
+        l: index ? 'server data' : undefined,
+        u: Date.now(),
+      })),
+    )
+
+    const refresh = router.invalidate()
+    await hydrate(router)
+    expect(router.state.resolvedLocation?.pathname).toBe('/page')
+    expect(router.state.matches.at(-1)?.loaderData).toBe('server data')
+
+    data.resolve('client data')
+    await refresh
+  })
+
   test('does not publish an old hydration lane after a newer navigation commits', async () => {
     const oldChunkGate = createControlledPromise<void>()
     const oldChunkStarted = createControlledPromise<void>()

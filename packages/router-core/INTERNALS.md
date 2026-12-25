@@ -1346,9 +1346,9 @@ navigation can supersede hydration by installing a new `_preflight`; a preload
 started directly in this gap is unsupported rather than blocked.
 
 A replacement installs itself before aborting the prior controller. The signal
-is checked after every wait of the hydration (the application's `hydrate` hook,
-route code, `head` and `scripts`) and after every `context` hook, so a replaced
-hydration neither mutates nor publishes. `hydrate()` then waits for the load that
+is checked after the application's `hydrate` hook, before every match and before
+the publication, so a replaced hydration changes no location, calls no further
+`context` hook and publishes no matches. `hydrate()` then waits for the load that
 replaced it, and no longer for the page that this load leaves, which can still
 need a slow route file. Frameworks mount the application once `hydrate()`
 settles, and without committed matches they would mount it without a page.
