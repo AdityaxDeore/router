@@ -13,11 +13,11 @@ type SearchChain = {
   /** What the destination asks for. */
   explicit?: unknown
   /** Params that only `validateSearch` sets. */
-  defaulted?: Map<string, unknown>
+  defaulted?: Record<string, unknown>
   /** Params that are stripped when they have this value. */
-  removed?: Map<string, unknown>
+  removed?: Record<string, unknown>
   /** Params that are stripped with any value. */
-  removedAny?: Set<string>
+  removedAny?: Record<string, unknown>
 }
 
 // What the middlewares of the running chain did to the search, for the ones
@@ -65,11 +65,8 @@ export function getSearchMiddlewares(
           const validated = validateSearch(routeValidateSearch, result)
 
           for (const key in validated) {
-            if (!(key in result)) {
-              ;(scope[running]!.defaulted ||= new Map()).set(
-                key,
-                validated[key],
-              )
+            if (!hasOwn.call(result, key)) {
+              ;(scope[running]!.defaulted ||= {})[key] = validated[key]
             }
           }
           result = { ...result, ...validated }
@@ -103,6 +100,9 @@ export function applySearchMiddlewares(
   }
 }
 
+const has = <T>(object: T | undefined, key: string): object is T =>
+  (object && hasOwn.call(object, key)) as boolean
+
 /**
  * Retain specified search params across navigations.
  *
@@ -117,65 +117,35 @@ export function retainSearchParams<TSearchSchema extends object>(
   keys: Array<keyof TSearchSchema> | true,
 ): SearchMiddleware<TSearchSchema> {
   return ({ search, next }) => {
-    const resultSearch = next(search)
+    const inner: any = next(search)
     // `next` has filled it.
-    const chain = scope[running] ?? {}
-
-    if (keys === true) {
-      const copy = { ...search, ...resultSearch }
-      const removed = chain.removed
-      const explicit = chain.explicit
-      for (const key of removed?.keys() || []) {
-        if (
-          (explicit && hasOwn.call(explicit, key)) ||
-          deepEqual(search[key as keyof TSearchSchema], removed!.get(key))
-        ) {
-          delete copy[key as keyof TSearchSchema]
-        }
-      }
-      for (const key of chain.removedAny || []) {
-        delete copy[key as keyof TSearchSchema]
-      }
-      for (const key of chain.defaulted?.keys() || []) {
-        if (
-          key in search &&
-          !chain.removedAny?.has(key) &&
-          !(
-            chain.removed?.has(key) &&
-            ((explicit && hasOwn.call(explicit, key)) ||
-              deepEqual(
-                search[key as keyof TSearchSchema],
-                chain.removed.get(key),
-              ))
-          )
-        ) {
-          copy[key as keyof TSearchSchema] = search[key as keyof TSearchSchema]
-        }
-      }
-      return copy
-    }
-
-    const copy = { ...resultSearch }
-    const explicit = chain.explicit
-    // add missing keys from search to copy
-    for (const key of keys) {
-      const stringKey = key as string
-      const removed =
-        chain.removedAny?.has(stringKey) ||
-        (chain.removed?.has(stringKey) &&
-          ((explicit && hasOwn.call(explicit, stringKey)) ||
-            deepEqual(search[key], chain.removed.get(stringKey))))
+    const { removed, removedAny, defaulted, explicit } = scope[running] ?? {}
+    // Params that stay keep their place in the URL.
+    const result: any = { ...(keys === true && search), ...inner }
+    for (const key of (keys === true ? Object.keys(result) : keys) as Array<
+      keyof TSearchSchema & string
+    >) {
+      // The destination decides about its params, but not through a default.
       if (
-        !removed &&
-        (!(key in copy) ||
-          (key in search &&
-            chain.defaulted?.has(stringKey) &&
-            deepEqual(copy[key], chain.defaulted.get(stringKey))))
+        !has(inner, key) ||
+        (has(defaulted, key) &&
+          // `deepEqual` does not find that `NaN` equals `NaN`.
+          (Object.is(inner[key], defaulted[key]) ||
+            deepEqual(inner[key], defaulted[key])))
       ) {
-        copy[key] = search[key]
+        if (
+          has(removedAny, key) ||
+          (has(removed, key) &&
+            (has(explicit, key) || deepEqual(search[key], removed[key])))
+        ) {
+          // An inner middleware keeps it out of the URL.
+          delete result[key]
+        } else if (has(search, key)) {
+          result[key] = search[key]
+        }
       }
     }
-    return copy
+    return result
   }
 }
 
@@ -200,7 +170,7 @@ export function stripSearchParams<
   return (({ search, next }: SearchMiddlewareContext<TSearchSchema>) => {
     const chain = scope[running] ?? {}
     if (input === true) {
-      chain.removedAny = new Set(Object.keys(search as object))
+      chain.removedAny = { ...(search as object) }
       return {}
     }
     const nextResult = next(search)
@@ -208,14 +178,14 @@ export function stripSearchParams<
     if (Array.isArray(input)) {
       input.forEach((key) => {
         delete result[key as string]
-        ;(chain.removedAny ||= new Set()).add(key as string)
+        ;(chain.removedAny ||= {})[key as string] = true
       })
     } else {
       Object.entries(input as Record<string, unknown>).forEach(
         ([key, value]) => {
           if (deepEqual(result[key], value)) {
             delete result[key]
-            ;(chain.removed ||= new Map()).set(key, value)
+            ;(chain.removed ||= {})[key] = value
           }
         },
       )
