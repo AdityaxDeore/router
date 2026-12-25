@@ -1004,11 +1004,11 @@ failure.
 
 Core considers actual non-success matches and an exact pending presentation in
 route order. A match hidden below a displayed failure is not presented, even
-when it is still `pending`. An earlier boundary without pending UI ends the
-minimum of a deeper fallback that is already painted, without replacing it. Once
-the deeper boundary is the first unresolved one again, core publishes the lane
-of the current transaction there, but the minimum does not start again. A
-fallback that was never shown keeps its reveal deadline.
+when it is still `pending`. An earlier boundary without pending UI does not
+replace a deeper fallback that is already painted, and does not shorten its
+minimum. Once the deeper boundary is the first unresolved one again, core
+publishes the lane of the current transaction there, but the minimum does not
+start again. A fallback that was never shown keeps its reveal deadline.
 
 Hydration or a redirect can leave an already visible pending presentation
 without a pending session that owns its original acknowledgement. When there is

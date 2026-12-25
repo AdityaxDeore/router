@@ -1178,15 +1178,11 @@ function offerPending(
     match.invalid && committed && committed !== 'success'
       ? 0
       : (options.pendingMs ?? router.options.defaultPendingMs)
-  let session = router._pending
   if (!component || !(delay! < Infinity)) {
-    if (session?.[3 /* shownBy */]) {
-      // The fallback of a deeper match stays, but nothing waits for it.
-      session[1 /* deadline */] = Date.now()
-    }
     return
   }
   const min = options.pendingMinMs ?? router.options.defaultPendingMinMs ?? 0
+  let session = router._pending
   if (session?.[0 /* matchId */] !== match.id) {
     // Hydration and redirects can preserve pending presentation without a session.
     // Do not delay it again; conservatively start pendingMinMs from now.
