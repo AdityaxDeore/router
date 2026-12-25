@@ -1454,9 +1454,8 @@ export class RouterCore<
     }: HistoryLocation): ParsedLocation<FullSearchSchema<TRouteTree>> => {
       let url: URL | undefined
       // Most paths need no URL: there is no rewrite and nothing to encode, which
-      // are spaces, high unicode and control characters.
-      // eslint-disable-next-line no-control-regex
-      if (this.rewrite || /[ \x00-\x1f\x7f\u0080-\uffff]/.test(pathname)) {
+      // are spaces, control characters and everything beyond ASCII.
+      if (this.rewrite || /[^!-~]/.test(pathname)) {
         // The URL constructor normalizes the encoding of the history href; an
         // input rewrite may then change the URL before it is parsed.
         url = executeRewriteInput(this.rewrite, new URL(href, this.origin))
