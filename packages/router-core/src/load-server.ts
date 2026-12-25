@@ -119,7 +119,7 @@ async function executeServerLane(
     await importViews(router, matches, index)
     signal?.throwIfAborted()
   }
-  let shown = matches.find((match) => match._notFound)
+  let shown = matches.find((match) => match._outlet)
   if (shown) {
     await findViews(shown.index)
     shown = placeMiss(router, matches, shown)
@@ -500,10 +500,9 @@ export async function loadServerRoute(
       getRoute(router, match).options.onEnter?.(match)
       // Nothing is entered below a failure.
       if (
+        match._outlet ||
         match.status === 'error' ||
-        match.status === 'notFound' ||
-        match._error ||
-        match._notFound
+        match.status === 'notFound'
       ) {
         break
       }

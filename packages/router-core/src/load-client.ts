@@ -115,13 +115,8 @@ export function importViews(
   return files.some(Boolean) ? Promise.allSettled(files) : undefined
 }
 
-/** Whether the outlet of a match shows a failure. */
-function hasOutlet(match: AnyRouteMatch) {
-  return match._notFound || match._error
-}
-
 export function isTerminalMatch(match: AnyRouteMatch) {
-  return match.status !== 'success' || hasOutlet(match)
+  return match.status !== 'success' || match._outlet
 }
 
 /** Return the structural lane through the first terminal render boundary. */
@@ -497,8 +492,8 @@ export function placeMiss<TMatch extends AnyRouteMatch>(
     miss.index,
     [ERROR, { isNotFound: true }],
   ])
-  miss._notFound = false
-  matches[index]!._notFound = true
+  miss._outlet = undefined
+  matches[index]!._outlet = 'notFound'
   return matches[index]!
 }
 
@@ -512,17 +507,17 @@ export function displayFailure(
 ): AnyRouteMatch {
   const outlet = match.index < boundary![1 /* requiredEnd */]
   const missing = isNotFound(error)
+  const failure = missing ? 'notFound' : 'error'
   return {
     ...match,
-    status: outlet ? 'success' : missing ? 'notFound' : 'error',
+    status: outlet ? 'success' : failure,
     error: missing ? { ...error, routeId: match.routeId } : error,
-    _notFound: outlet && missing,
-    _error: outlet && !missing,
+    _outlet: outlet ? failure : undefined,
   }
 }
 
 export function fallbackComponent(router: AnyRouter, match: AnyRouteMatch) {
-  const error = match._error || match.status === 'error'
+  const error = (match._outlet || match.status) === 'error'
   return (
     getRoute(router, match).options[
       error ? 'errorComponent' : 'notFoundComponent'
@@ -540,7 +535,7 @@ export function fallbackComponent(router: AnyRouter, match: AnyRouteMatch) {
  */
 function reportError(router: AnyRouter, matches: Array<AnyRouteMatch>): void {
   const match = matches.find(isTerminalMatch)
-  if (match?._error || match?.status === 'error') {
+  if (match && (match._outlet || match.status) === 'error') {
     const report = (error: unknown) => {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(`Warning: Error in route match: ${match.id}`, error)
@@ -905,7 +900,7 @@ async function executeClientLane(
       const page = preloadPair(
         routeOptions.component,
         // What its outlet shows for an unknown URL.
-        match._notFound && fallbackComponent(router, match),
+        match._outlet && fallbackComponent(router, match),
       )
       if (page) {
         missing++
@@ -984,9 +979,9 @@ async function executeClientLane(
       ...match,
     }))
     for (const candidate of refreshing) {
-      const { status, error, _error, _notFound } = next[candidate.index]!
+      const { status, error, _outlet } = next[candidate.index]!
       // New data does not change which failure is shown.
-      next[candidate.index] = { ...candidate, status, error, _error, _notFound }
+      next[candidate.index] = { ...candidate, status, error, _outlet }
     }
     if (failure) {
       await place(next, failure)
@@ -1012,7 +1007,7 @@ async function executeClientLane(
   }
 
   const start = resolvedPrefix ?? 0
-  let planned = matches.find(hasOutlet)
+  let planned = matches.find((match) => match._outlet)
   if (planned) {
     const files = importViews(router, matches, planned.index)
     if (files) {
@@ -1027,7 +1022,7 @@ async function executeClientLane(
     (match) =>
       statusIn(presented, match) !== 'success' ||
       // The view of an unknown URL can still miss its code.
-      hasOutlet(match) ||
+      match._outlet ||
       // `invalidate` can ask for pending UI.
       (match.invalid && match.status === 'pending'),
   )
@@ -1695,7 +1690,7 @@ async function restoreLane(
   router.stores.location.set(location)
   const candidates = router.matchRoutes(location, { _controller: controller })
 
-  const miss = candidates.find((match) => match._notFound)
+  const miss = candidates.find((match) => match._outlet)
   if (miss) {
     await importViews(router, candidates, miss.index)
     placeMiss(router, candidates, miss)
@@ -1781,11 +1776,10 @@ async function restoreLane(
     }
     accepted++
     match.error = dehydrated!.e
-    match._error = dehydrated!.x
     // A document that was rendered for another URL does not know that this one
     // matches nothing. A failure on the server hides that.
-    match._notFound =
-      dehydrated!.g || (match._notFound && match.status === 'success')
+    match._outlet =
+      dehydrated!.o || (match.status === 'success' ? match._outlet : undefined)
     if (isTerminalMatch(match)) {
       break
     }

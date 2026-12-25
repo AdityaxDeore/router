@@ -220,7 +220,7 @@ test('#8128: a layout stays that only the pending page of an abandoned navigatio
 
     expect(screen.getByText('Workspace page not found')).toBeVisible()
     const committedBoundaryIndex = router.state.matches.findIndex(
-      (match) => match._notFound,
+      (match) => match._outlet,
     )
     expect(committedBoundaryIndex).toBeGreaterThanOrEqual(0)
     expect(router.state.matches[committedBoundaryIndex]?.routeId).toBe(
@@ -239,7 +239,7 @@ test('#8128: a layout stays that only the pending page of an abandoned navigatio
 
     expect(await screen.findByText('Loading groups')).toBeVisible()
     const presentedBoundaryIndex = router.state.matches.findIndex(
-      (match) => match._notFound,
+      (match) => match._outlet,
     )
     expect(presentedBoundaryIndex).toBeGreaterThan(committedBoundaryIndex)
     expect(router.state.matches[presentedBoundaryIndex]?.routeId).toBe(
@@ -288,7 +288,7 @@ test('#8128: a layout stays that only the pending page of an abandoned navigatio
       pathname: '/agents',
       search: { reload: 1 },
     })
-    expect(router.state.matches.some((match) => match._notFound)).toBe(false)
+    expect(router.state.matches.some((match) => match._outlet)).toBe(false)
     expect(agentsLoaderCalls).toBe(2)
   } finally {
     groupsBeforeLoadGate.resolve()

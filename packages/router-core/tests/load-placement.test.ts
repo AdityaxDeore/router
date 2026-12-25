@@ -572,10 +572,10 @@ test('a failed reload does not bring the cached data back', async () => {
   await router.load()
   await router.navigate({ to: '/' })
   await router.navigate({ to: '/post' })
-  expect(router.state.matches[0]!._notFound).toBe(true)
+  expect(router.state.matches[0]!._outlet).toBe('notFound')
 
   await router.navigate({ to: '/post', hash: 'comments' })
-  expect(router.state.matches[0]!._notFound).toBe(false)
+  expect(router.state.matches[0]!._outlet).toBeUndefined()
   expect(router.state.matches[1]).toMatchObject({
     status: 'success',
     loaderData: 'new',
@@ -707,12 +707,10 @@ async function createApp(
   const screen = () => {
     const match =
       router.state.matches.find(
-        ({ status, _error, _notFound }) =>
-          status !== 'success' || _error || _notFound,
+        ({ status, _outlet }) => status !== 'success' || _outlet,
       ) ?? router.state.matches.at(-1)!
-    const { status, _error, _notFound } = match
-    const outlet = _error ? 'error' : _notFound && 'notFound'
-    return `${match.routeId} ${(status === 'success' && outlet) || status}`
+    const { routeId, status, _outlet } = match
+    return `${routeId} ${(status === 'success' && _outlet) || status}`
   }
   return {
     router,

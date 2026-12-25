@@ -1940,7 +1940,7 @@ describe('head execution', () => {
           }),
         )
         expect(matches.some((match) => match.error !== undefined)).toBe(false)
-        expect(matches.some((match) => match._notFound)).toBe(false)
+        expect(matches.some((match) => match._outlet)).toBe(false)
       } else {
         const boundary = matches.find((match) => isNotFound(match.error))!
         expect(boundary.routeId).toBe(
@@ -1959,7 +1959,7 @@ describe('head execution', () => {
           !scenario.parentFailures[0]
         ) {
           expect(boundary.status).toBe('success')
-          expect(boundary._notFound).toBe(true)
+          expect(boundary._outlet).toBe('notFound')
         } else {
           expect(boundary.status).toBe('notFound')
           expect(boundary.error).toEqual(
@@ -1988,7 +1988,7 @@ describe('head execution', () => {
       expect(router.state.status).toBe('idle')
     })
 
-    test('sets _notFound on root match when beforeLoad notFound targets root boundary', async () => {
+    test('sets _outlet on root match when beforeLoad notFound targets root boundary', async () => {
       const { router, routes } = setupScenario({
         throwAtIndex: 3,
         parentFailures: {},
@@ -2005,7 +2005,7 @@ describe('head execution', () => {
         (m) => m.routeId === routes[0].id,
       )
 
-      expect(rootMatch?._notFound).toBe(true)
+      expect(rootMatch?._outlet).toBe('notFound')
       expect(rootMatch?.status).toBe('success')
       expect(rootMatch?.error).toEqual(
         expect.objectContaining({
@@ -2015,7 +2015,7 @@ describe('head execution', () => {
       )
     })
 
-    test('clears stale root _notFound when the root loader is skipped on a successful reload', async () => {
+    test('clears stale root _outlet when the root loader is skipped on a successful reload', async () => {
       const { router, routes, loaders } = setupScenario({
         throwAtIndex: 3,
         parentFailures: {},
@@ -2031,7 +2031,7 @@ describe('head execution', () => {
       const initialRootMatch = router.state.matches.find(
         (match) => match.routeId === routes[0].id,
       )
-      expect(initialRootMatch?._notFound).toBe(true)
+      expect(initialRootMatch?._outlet).toBe('notFound')
       expect(initialRootMatch?.error).toEqual(
         expect.objectContaining({
           isNotFound: true,
@@ -2049,7 +2049,7 @@ describe('head execution', () => {
         (m) => m.routeId === routes[0].id,
       )
 
-      expect(rootMatch?._notFound).toBe(false)
+      expect(rootMatch?._outlet).toBeUndefined()
       expect(rootMatch?.status).toBe('success')
       expect(loaders[0]).toHaveBeenCalledTimes(1)
     })

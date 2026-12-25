@@ -1595,7 +1595,7 @@ export class RouterCore<
           status: existingMatch.status === 'success' ? 'success' : 'pending',
           isFetching: false,
           error: undefined,
-          _error: undefined,
+          _outlet: undefined,
           cause,
           search,
           _strictSearch: strictSearch,
@@ -1649,7 +1649,6 @@ export class RouterCore<
       if (opts?.throwOnError && error !== undefined) {
         throw error
       }
-      match._notFound = false
       if (!index || (route.children && this.options.notFoundMode !== 'root')) {
         missing = match
       }
@@ -1665,7 +1664,7 @@ export class RouterCore<
     this._base.set(next, [deepest.fullPath, { ...deepest.search }, params])
     if (isMissing && routes === branch) {
       // The deepest route that can have children has none for this URL.
-      missing._notFound = true
+      missing._outlet = 'notFound'
     }
     return matches
   }

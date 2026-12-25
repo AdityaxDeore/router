@@ -805,14 +805,14 @@ target falls back to the thrower. `false` counts as no handler. When no route
 on the path has an explicit handler, the router default or the built-in view
 is displayed at the start of the search.
 A healthy handling ancestor stays successful and renders the fallback in its
-outlet (`_error` or `_notFound`), even for an undefined payload. That fallback
-has no outlet of its own: an `<Outlet />` in it would display the same match
-again. The outlets of another router in it work. A failed route or explicitly
-targeted non-root handler is replaced. An `<Outlet />` in that view renders the
-page below if the page has loaded, and no pending UI, because nothing loads any
-more. The result of the search stays on the failure for the rest of the load: a
-file that could not be imported before the choice and is imported later cannot
-move the failure to a layout that has not loaded its data.
+outlet (`_outlet` names the kind of failure), even for an undefined payload. That
+fallback has no outlet of its own: an `<Outlet />` in it would display the same
+match again. The outlets of another router in it work. A failed route or
+explicitly targeted non-root handler is replaced. An `<Outlet />` in that view
+renders the page below if the page has loaded, and no pending UI, because nothing
+loads any more. The result of the search stays on the failure for the rest of the
+load: a file that could not be imported before the choice and is imported later
+cannot move the failure to a layout that has not loaded its data.
 
 A placed failure is not thrown again, so no error boundary of the framework sees
 it. The client reports it to `onCatch` of the displaying route or to
@@ -824,7 +824,7 @@ the transition that shows the page, because the state changes for the rest of th
 app when that transition ends. Nothing is reported for a preload or for a load that
 is replaced before its commit, because nobody sees it.
 
-A global path miss is terminal by `_notFound` even when the selected match
+A global path miss is terminal by `_outlet` even when the selected match
 remains successful and has no error attached. An explicit not-found reduced to
 root also attaches its error there. Both forms cap rendering and hydration and
 produce a 404 response.

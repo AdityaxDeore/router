@@ -1038,7 +1038,7 @@ describe('pending UI timing', () => {
     await vi.advanceTimersByTimeAsync(100)
     expect(router.state.matches[1]).toMatchObject({
       status: 'success',
-      _notFound: true,
+      _outlet: 'notFound',
     })
     await navigation
   })
@@ -1075,7 +1075,7 @@ describe('pending UI timing', () => {
     const load = router.load()
     await vi.advanceTimersByTimeAsync(200)
     await load
-    expect(router.state.matches[3]).toMatchObject({ _notFound: true })
+    expect(router.state.matches[3]).toMatchObject({ _outlet: 'notFound' })
 
     const shown: Array<string> = []
     router.startTransition = async (publish) => {
@@ -1168,7 +1168,7 @@ describe('pending UI timing', () => {
       await vi.advanceTimersByTimeAsync(50)
     }
     await navigation
-    expect(router.state.matches[1]).toMatchObject({ _notFound: true })
+    expect(router.state.matches[1]).toMatchObject({ _outlet: 'notFound' })
   })
 
   test('a layout stays while its guard runs again after a preload has used its data', async () => {

@@ -272,7 +272,7 @@ describe('route boundary component preloads', () => {
 
     expect(hiddenComponentGate.status).toBe('pending')
     expect(notFoundPreload).toHaveBeenCalledOnce()
-    expect(router.state.matches.find((match) => match._notFound)?.routeId).toBe(
+    expect(router.state.matches.find((match) => match._outlet)?.routeId).toBe(
       layoutRoute.id,
     )
   })
@@ -315,7 +315,7 @@ describe('route boundary component preloads', () => {
       await load
       expect(router.state.matches[0]).toMatchObject({
         status: 'success',
-        _notFound: true,
+        _outlet: 'notFound',
       })
     },
   )
