@@ -1023,6 +1023,41 @@ describe('pending UI timing', () => {
     })
   })
 
+  test('the root stays while its guard runs after the file of a not-found view has loaded', async () => {
+    let guardMs = 0
+    const pending = { pendingMs: 100, pendingComponent: () => null }
+    const root = new BaseRootRoute({
+      ...pending,
+      beforeLoad: () => wait(guardMs),
+    })
+    const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
+    const layout = new BaseRoute({
+      ...pending,
+      getParentRoute: () => root,
+      path: '/layout',
+    }).lazy(async () => {
+      await wait(50)
+      return { options: { notFoundComponent: () => null } } as any
+    })
+    const page = new BaseRoute({ getParentRoute: () => layout, path: '/page' })
+    const router = createTestRouter({
+      routeTree: root.addChildren([home, layout.addChildren([page])]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+    const load = router.load()
+    await vi.advanceTimersByTimeAsync(0)
+    await load
+
+    guardMs = 300
+    const navigation = router.navigate({ to: '/layout/unknown' as string })
+    for (let elapsed = 0; elapsed < 350; elapsed += 50) {
+      expect(router.state.matches[0]?.status).toBe('success')
+      await vi.advanceTimersByTimeAsync(50)
+    }
+    await navigation
+    expect(router.state.matches[1]).toMatchObject({ _notFound: true })
+  })
+
   test('a layout stays while its guard runs again after a preload has used its data', async () => {
     const root = new BaseRootRoute({})
     const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
