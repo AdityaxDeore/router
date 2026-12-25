@@ -1787,55 +1787,51 @@ export class RouterCore<
       let nextPathname = nextTo
       // `matchRoute` matches against the template.
       if (!opts.leaveParams) {
-        // One parsed template serves both trailing-slash variants.
-        const interpolation = isTemplate
-          ? (destRoute?._interpolation ??
-            parseSegments(false, { fullPath: nextTo }, 0))
-          : undefined
+        // A path without params never reads them.
+        if (isTemplate) {
+          // One parsed template serves both trailing-slash variants.
+          const interpolation =
+            destRoute?._interpolation ??
+            parseSegments(false, { fullPath: nextTo }, 0)
 
-        let nextParams: Record<string, unknown> | undefined
-        for (const route of destRoutes) {
-          const fn =
-            route.options.params?.stringify ?? route.options.stringifyParams
-          if (fn) {
-            // Stringifiers receive the merged params, so they always see inherited ones.
-            const fromParams = currentMatch()[2 /* params */]
-            nextParams ??= resolveNextParams(dest.params, fromParams)
-            if (!hasKeys(nextParams)) {
-              break
-            }
-            if (nextParams === fromParams) {
-              nextParams = copyParams(nextParams)
-            }
-            try {
-              Object.assign(nextParams, fn(nextParams))
-            } catch {
-              // Ignore errors here. When a paired parseParams is defined,
-              // matching throws again and stores the error on the match, which
-              // renders the route's errorComponent. If no parseParams is
-              // defined, the stringify error is silently dropped.
+          let nextParams: Record<string, unknown> | undefined
+          for (const route of destRoutes) {
+            const fn =
+              route.options.params?.stringify ?? route.options.stringifyParams
+            if (fn) {
+              // Stringifiers receive the merged params, so they always see inherited ones.
+              const fromParams = currentMatch()[2 /* params */]
+              nextParams ??= resolveNextParams(dest.params, fromParams)
+              if (!hasKeys(nextParams)) {
+                break
+              }
+              if (nextParams === fromParams) {
+                nextParams = copyParams(nextParams)
+              }
+              try {
+                Object.assign(nextParams, fn(nextParams))
+              } catch {
+                // Ignore errors here. When a paired parseParams is defined,
+                // matching throws again and stores the error on the match, which
+                // renders the route's errorComponent. If no parseParams is
+                // defined, the stringify error is silently dropped.
+              }
             }
           }
+          nextPathname = interpolatePath(
+            nextTo,
+            interpolation,
+            nextParams ??
+              resolveNextParams(
+                dest.params,
+                needsInheritedParams(dest.params, interpolation)
+                  ? currentMatch()[2 /* params */]
+                  : EMPTY_RECORD,
+              ),
+            this.pathParamsDecoder,
+          )
         }
-        nextParams ??= resolveNextParams(
-          dest.params,
-          needsInheritedParams(dest.params, interpolation)
-            ? currentMatch()[2 /* params */]
-            : EMPTY_RECORD,
-        )
-
-        nextPathname = normalizeProtocolRelative(
-          decodePath(
-            interpolation
-              ? interpolatePath(
-                  nextTo,
-                  interpolation,
-                  nextParams,
-                  this.pathParamsDecoder,
-                )
-              : nextTo,
-          ),
-        )
+        nextPathname = normalizeProtocolRelative(decodePath(nextPathname))
 
         if (process.env.NODE_ENV !== 'production' && destRoute) {
           try {
@@ -2470,23 +2466,14 @@ function resolveNextParams(
 }
 
 // Inherited params are read by param updaters and by template keys the
-// destination leaves open. `interpolation` is undefined without template keys.
-function needsInheritedParams(
-  spec: unknown,
-  interpolation: RouteInterpolation | undefined,
-) {
-  if (typeof spec === 'function') {
-    return true
-  }
-  if (!interpolation || spec === false || spec === null) {
-    return false
-  }
+// destination leaves open.
+function needsInheritedParams(spec: any, interpolation: RouteInterpolation) {
   return (
-    spec === undefined ||
-    spec === true ||
+    typeof spec === 'function' ||
     interpolation.some(
       (part) =>
-        typeof part !== 'string' && !hasOwn.call(spec, part[1 /* key */]),
+        typeof part !== 'string' &&
+        !(spec && hasOwn.call(spec, part[1 /* key */])),
     )
   )
 }
