@@ -772,6 +772,164 @@ describe('buildLocation - search params', () => {
     expect(location.search).toEqual({ Auth: 'explicit' })
   })
 
+  describe('a middleware of the app can call', () => {
+    const retain = retainSearchParams<any>(['theme', 'embed'])
+
+    test.each([
+      {
+        name: 'retainSearchParams, which keeps params over defaults',
+        root: ({ search, next }) =>
+          search.embed ? retain({ search, next }) : next(search),
+        child: ({ search, next }) => next(search),
+        href: '/shop?theme=dark&embed=1',
+      },
+      {
+        name: 'retainSearchParams with a next of its own',
+        root: ({ search, next }) =>
+          retain({ search, next: (inner) => next(inner) }),
+        child: ({ search, next }) => next(search),
+        href: '/shop?theme=dark&embed=1',
+      },
+    ] satisfies Array<{
+      name: string
+      root: SearchMiddleware<any>
+      child: SearchMiddleware<any>
+      href: string
+    }>)('$name', async ({ root, child, href }) => {
+      const rootRoute = new BaseRootRoute({
+        validateSearch: (search: { theme?: string; embed?: number }) => ({
+          ...search,
+          theme: search.theme ?? 'light',
+        }),
+        search: { middlewares: [root] },
+      })
+      const router = createTestRouter({
+        routeTree: rootRoute.addChildren([
+          new BaseRoute({
+            getParentRoute: () => rootRoute,
+            path: '/shop',
+            search: { middlewares: [child] },
+          }),
+        ]),
+        history: createMemoryHistory({
+          initialEntries: ['/?theme=dark&embed=1'],
+        }),
+      })
+      await router.load()
+
+      const location = router.buildLocation({
+        to: '/shop',
+        _includeValidateSearch: true,
+      })
+      expect(location.href).toBe(href)
+    })
+  })
+
+  test('a middleware can build another location, even one that throws', async () => {
+    const rootRoute = new BaseRootRoute({
+      search: { middlewares: [retainSearchParams<any>(['theme'])] },
+    })
+    const shopRoute = new BaseRoute({
+      getParentRoute: () => rootRoute,
+      path: '/shop',
+      search: {
+        middlewares: [
+          ({ search, next }) => {
+            const result = next(search)
+            expect(() => router.buildLocation({ to: '/print' })).toThrow()
+            return result
+          },
+        ],
+      },
+    })
+    const printRoute = new BaseRoute({
+      getParentRoute: () => rootRoute,
+      path: '/print',
+      search: {
+        middlewares: [
+          ({ search, next }) => {
+            next(search)
+            throw new Error('Nothing to print')
+          },
+          stripSearchParams<any>(['theme']),
+        ],
+      },
+    })
+    const router = createTestRouter({
+      routeTree: rootRoute.addChildren([shopRoute, printRoute]),
+      history: createMemoryHistory({ initialEntries: ['/?theme=dark'] }),
+    })
+    await router.load()
+
+    expect(router.buildLocation({ to: '/shop' }).href).toBe('/shop?theme=dark')
+  })
+
+  test('a middleware can hand its own search to retainSearchParams', async () => {
+    const retain = retainSearchParams<{ page?: number; lang?: string }>([
+      'lang',
+    ])
+    const rootRoute = new BaseRootRoute({
+      validateSearch: (search: { page?: number; lang?: string }) => search,
+      search: {
+        middlewares: [
+          // Every link starts at the first page.
+          (context) =>
+            retain({
+              ...context,
+              next: (search) => context.next({ ...search, page: undefined }),
+            }),
+        ],
+      },
+    })
+    const router = createTestRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/?page=5&lang=de'] }),
+    })
+    await router.load()
+
+    const location = router.buildLocation({
+      to: '/',
+      search: (previous: object) => previous,
+    } as any)
+
+    expect(location.searchStr).toBe('?lang=de')
+  })
+
+  // For example the CommonJS build in a library of an app in ES modules.
+  test('the search middlewares work together with those of another copy of the package', async () => {
+    vi.resetModules()
+    const copy = await import('../src/searchMiddleware')
+    expect(copy.retainSearchParams).not.toBe(retainSearchParams)
+    const rootRoute = new BaseRootRoute({
+      validateSearch: (search: { locale?: string; draft?: number }) => ({
+        ...search,
+        locale: search.locale ?? 'en',
+      }),
+      search: {
+        middlewares: [
+          copy.retainSearchParams<any>(['locale']),
+          retainSearchParams<any>(['draft']),
+        ],
+      },
+    })
+    const shopRoute = new BaseRoute({
+      getParentRoute: () => rootRoute,
+      path: '/shop',
+      search: { middlewares: [copy.stripSearchParams<any>(['draft'])] },
+    })
+    const router = createTestRouter({
+      routeTree: rootRoute.addChildren([shopRoute]),
+      history: createMemoryHistory({ initialEntries: ['/?locale=de&draft=1'] }),
+    })
+    await router.load()
+
+    const location = router.buildLocation({
+      to: '/shop',
+      _includeValidateSearch: true,
+    })
+    expect(location.search).toEqual({ locale: 'de' })
+  })
+
   test('retainSearchParams(true) should preserve nested current search over defaults during navigation', async () => {
     const rootRoute = new BaseRootRoute({
       validateSearch: (search: Record<string, unknown>) => ({

@@ -1,16 +1,107 @@
+import { validateSearch } from './router'
 import { deepEqual, hasOwn } from './utils'
 import type { NoInfer, PickOptional } from './utils'
 import type {
+  AnyRoute,
+  SearchFilter,
   SearchMiddleware,
   SearchMiddlewareContext,
-  SearchMiddlewareMeta,
 } from './route'
 import type { IsRequiredParams } from './link'
 
-type SearchMiddlewareNextWithMeta<TSearchSchema> = (
-  newSearch: TSearchSchema,
-  collectMeta: true,
-) => { search: TSearchSchema; meta: SearchMiddlewareMeta }
+type SearchChain = {
+  /** What the destination asks for. */
+  explicit?: unknown
+  /** Params that only `validateSearch` sets. */
+  defaulted?: Map<string, unknown>
+  /** Params that are stripped when they have this value. */
+  removed?: Map<string, unknown>
+  /** Params that are stripped with any value. */
+  removedAny?: Set<string>
+}
+
+// What the middlewares of the running chain did to the search, for the ones
+// around them. It is no part of their context, so it also reaches them through
+// a middleware that calls them with a context of its own, or that comes from
+// another copy of this package. No chain ever waits.
+const running: unique symbol = Symbol.for('tanstack.search')
+const scope = globalThis as { [running]?: SearchChain }
+
+// TODO remove preSearchFilters and postSearchFilters in v2
+const applyFilters = (filters: Array<SearchFilter<any>> = [], search: any) =>
+  filters.reduce((prev, filter) => filter(prev), search)
+
+// Keep this separate from recursive execution to limit JIT compiler memory.
+// A counted loop instead of `for...of`: Maglev's inlined array iteration
+// deoptimizes on route option shapes and recompiles later, whereas indexed
+// reads stay optimized once compiled.
+export function getSearchMiddlewares(
+  destRoutes: ReadonlyArray<AnyRoute>,
+  includeValidateSearch: boolean | undefined,
+): Array<SearchMiddleware<any>> {
+  const middlewares: Array<SearchMiddleware<any>> = []
+  for (let i = 0; i < destRoutes.length; i++) {
+    const {
+      search,
+      preSearchFilters,
+      postSearchFilters,
+      validateSearch: routeValidateSearch,
+    } = destRoutes[i]!.options
+    if (search) {
+      middlewares.push(...(search.middlewares ?? []))
+    } else if (preSearchFilters || postSearchFilters) {
+      middlewares.push(({ search, next }) =>
+        applyFilters(
+          postSearchFilters,
+          next(applyFilters(preSearchFilters, search)),
+        ),
+      )
+    }
+
+    if (includeValidateSearch && routeValidateSearch) {
+      middlewares.push(({ search, next }) => {
+        let result = next(search)
+        try {
+          const validated = validateSearch(routeValidateSearch, result)
+
+          for (const key in validated) {
+            if (!(key in result)) {
+              ;(scope[running]!.defaulted ||= new Map()).set(
+                key,
+                validated[key],
+              )
+            }
+          }
+          result = { ...result, ...validated }
+        } catch {
+          // ignore errors here because they are already handled in matchRoutes
+        }
+        return result
+      })
+    }
+  }
+
+  return middlewares
+}
+
+/** Runs the middlewares of a destination around the search it asks for. */
+export function applySearchMiddlewares(
+  middlewares: Array<SearchMiddleware<any>>,
+  search: any,
+  resolve: (search: any) => any,
+): any {
+  // A middleware can build another location.
+  const outer = scope[running]
+  const chain: SearchChain = (scope[running] = {})
+  try {
+    return middlewares.reduceRight<SearchMiddlewareContext<any>['next']>(
+      (next, middleware) => (search) => middleware({ search, next }),
+      (search) => (chain.explicit = resolve(search)),
+    )(search)
+  } finally {
+    scope[running] = outer
+  }
+}
 
 /**
  * Retain specified search params across navigations.
@@ -26,14 +117,14 @@ export function retainSearchParams<TSearchSchema extends object>(
   keys: Array<keyof TSearchSchema> | true,
 ): SearchMiddleware<TSearchSchema> {
   return ({ search, next }) => {
-    const { search: resultSearch, meta } = (
-      next as unknown as SearchMiddlewareNextWithMeta<TSearchSchema>
-    )(search, true)
+    const resultSearch = next(search)
+    // `next` has filled it.
+    const chain = scope[running] ?? {}
 
     if (keys === true) {
       const copy = { ...search, ...resultSearch }
-      const removed = meta.removed
-      const explicit = meta.explicit
+      const removed = chain.removed
+      const explicit = chain.explicit
       for (const key of removed?.keys() || []) {
         if (
           (explicit && hasOwn.call(explicit, key)) ||
@@ -42,19 +133,19 @@ export function retainSearchParams<TSearchSchema extends object>(
           delete copy[key as keyof TSearchSchema]
         }
       }
-      for (const key of meta.removedAny || []) {
+      for (const key of chain.removedAny || []) {
         delete copy[key as keyof TSearchSchema]
       }
-      for (const key of meta.defaulted?.keys() || []) {
+      for (const key of chain.defaulted?.keys() || []) {
         if (
           key in search &&
-          !meta.removedAny?.has(key) &&
+          !chain.removedAny?.has(key) &&
           !(
-            meta.removed?.has(key) &&
+            chain.removed?.has(key) &&
             ((explicit && hasOwn.call(explicit, key)) ||
               deepEqual(
                 search[key as keyof TSearchSchema],
-                meta.removed.get(key),
+                chain.removed.get(key),
               ))
           )
         ) {
@@ -65,21 +156,21 @@ export function retainSearchParams<TSearchSchema extends object>(
     }
 
     const copy = { ...resultSearch }
-    const explicit = meta.explicit
+    const explicit = chain.explicit
     // add missing keys from search to copy
     for (const key of keys) {
       const stringKey = key as string
       const removed =
-        meta.removedAny?.has(stringKey) ||
-        (meta.removed?.has(stringKey) &&
+        chain.removedAny?.has(stringKey) ||
+        (chain.removed?.has(stringKey) &&
           ((explicit && hasOwn.call(explicit, stringKey)) ||
-            deepEqual(search[key], meta.removed.get(stringKey))))
+            deepEqual(search[key], chain.removed.get(stringKey))))
       if (
         !removed &&
         (!(key in copy) ||
           (key in search &&
-            meta.defaulted?.has(stringKey) &&
-            deepEqual(copy[key], meta.defaulted.get(stringKey))))
+            chain.defaulted?.has(stringKey) &&
+            deepEqual(copy[key], chain.defaulted.get(stringKey))))
       ) {
         copy[key] = search[key]
       }
@@ -106,13 +197,10 @@ export function stripSearchParams<
     ? TValues | true
     : TValues,
 >(input: NoInfer<TInput>): SearchMiddleware<TSearchSchema> {
-  return (({ search, next, meta }: SearchMiddlewareContext<TSearchSchema>) => {
+  return (({ search, next }: SearchMiddlewareContext<TSearchSchema>) => {
+    const chain = scope[running] ?? {}
     if (input === true) {
-      Object.keys(search as object).forEach((key) => {
-        if (meta) {
-          ;(meta.removedAny ||= new Set()).add(key)
-        }
-      })
+      chain.removedAny = new Set(Object.keys(search as object))
       return {}
     }
     const nextResult = next(search)
@@ -120,18 +208,14 @@ export function stripSearchParams<
     if (Array.isArray(input)) {
       input.forEach((key) => {
         delete result[key as string]
-        if (meta) {
-          ;(meta.removedAny ||= new Set()).add(key as string)
-        }
+        ;(chain.removedAny ||= new Set()).add(key as string)
       })
     } else {
       Object.entries(input as Record<string, unknown>).forEach(
         ([key, value]) => {
           if (deepEqual(result[key], value)) {
             delete result[key]
-            if (meta) {
-              ;(meta.removed ||= new Map()).set(key, value)
-            }
+            ;(chain.removed ||= new Map()).set(key, value)
           }
         },
       )
