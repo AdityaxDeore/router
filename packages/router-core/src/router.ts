@@ -1225,8 +1225,6 @@ export class RouterCore<
       ...options,
       stringifySearch: options.stringifySearch ?? defaultStringifySearch,
       parseSearch: options.parseSearch ?? defaultParseSearch,
-      protocolAllowlist:
-        options.protocolAllowlist ?? DEFAULT_PROTOCOL_ALLOWLIST,
     })
 
     const config = getStoreConfig(this)
@@ -1276,7 +1274,9 @@ export class RouterCore<
       this.staticLocations = new WeakMap()
     }
 
-    this.protocolAllowlist = new Set(options.protocolAllowlist)
+    this.protocolAllowlist = new Set(
+      options.protocolAllowlist ?? DEFAULT_PROTOCOL_ALLOWLIST,
+    )
 
     this.history =
       options.history ??
