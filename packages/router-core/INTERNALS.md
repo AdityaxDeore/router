@@ -928,10 +928,8 @@ A match that is on screen as a success when a load starts stays there while its
 that is not committed, such as a layout above the pending UI of its page.
 `isFetching` exposes that work without replacing its rendered UI. A different
 match ID, or a match below one that shows a failure or pending UI, is not on
-screen and remains eligible for pending UI. So does a match below the one that
-shows a failure on the committed page, even when a presentation that is not
-committed shows it, and a match that `invalidate({ forcePending: true })`
-selected.
+screen and remains eligible for pending UI. So does a match that
+`invalidate({ forcePending: true })` selected.
 
 A failure is only placed once the code of its view is there. Until then the failed
 match is pending like any other: it can show its pending UI below the layout that

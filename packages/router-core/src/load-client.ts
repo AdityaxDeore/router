@@ -664,8 +664,6 @@ async function executeClientLane(
   const signal = controller.signal
   // The committed page. A match below a failure is not on it.
   const base = _getRenderedMatches(router._committed)
-  // What is on screen.
-  const presented = _getRenderedMatches(router.stores.published.get())
   const offer = (now?: boolean) => offerPending(router, tx, retainedEnd, now)
   const tasks: Array<LoaderTask> = []
   // The code of a page that is still loading, by match index.
@@ -1025,25 +1023,20 @@ async function executeClientLane(
     planned = placeMiss(router, matches, planned)
   }
   let end = planned ? planned.index + 1 : matches.length
-  // The matches before it stay on screen while the lane loads.
-  let retainedEnd = planned?.index ?? end
+  // The matches before it are on screen and stay there while the lane loads.
+  const presented = _getRenderedMatches(router.stores.published.get())
+  const leaving = matches.find(
+    (match) =>
+      statusIn(presented, match) !== 'success' ||
+      // The view of an unknown URL can still miss its code.
+      hasOutlet(match) ||
+      // `invalidate` can ask for pending UI.
+      (match.invalid && match.status === 'pending'),
+  )
+  const retainedEnd = leaving?.index ?? end
   let failure: IndexedOutcome | undefined
-  for (let index = 0; index < end && !signal.aborted; index++) {
+  for (let index = start; index < end && !signal.aborted; index++) {
     const match = matches[index]!
-    if (index < retainedEnd) {
-      if (
-        statusIn(presented, match) !== 'success' ||
-        // `invalidate` can ask for pending UI.
-        (match.invalid && match.status === 'pending')
-      ) {
-        retainedEnd = index
-      } else if (hasOutlet(base[index])) {
-        retainedEnd = index + 1
-      }
-    }
-    if (index < start) {
-      continue
-    }
     const route = getRoute(router, match)
     const parentContext =
       matches[index - 1]?.context ?? router.options.context ?? {}

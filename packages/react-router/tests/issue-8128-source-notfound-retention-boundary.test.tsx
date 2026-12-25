@@ -107,7 +107,7 @@ test('#8128: returning from a layout-owned fuzzy not-found retains only through 
   }
 })
 
-test('#8128: retention stops at the earlier committed boundary when the presented boundary is deeper', async () => {
+test('#8128: a layout stays that only the pending page of an abandoned navigation shows', async () => {
   const groupsBeforeLoadStarted = createGate()
   const groupsBeforeLoadGate = createGate()
   const workspaceReloadStarted = createGate()
@@ -272,10 +272,10 @@ test('#8128: retention stops at the earlier committed boundary when the presente
       await agentsReloadStarted.promise
     })
 
-    expect(await screen.findByText('Loading agents destination')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Agents area' })).toBeVisible()
     expect(
-      router.state.matches.find((match) => match.routeId === agentsRoute.id),
-    ).toMatchObject({ status: 'pending' })
+      screen.queryByText('Loading agents destination'),
+    ).not.toBeInTheDocument()
 
     await act(async () => {
       agentsReloadGate.resolve()
