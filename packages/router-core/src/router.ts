@@ -819,6 +819,8 @@ export type GetMatchRoutesFn = (pathname: string) => [
   foundRoute: AnyRoute | undefined,
   /** Truthy when no route matched, or only the start of the path did. */
   isMissing: unknown,
+  /** `matchedRoutes`, followed by the legacy `notFoundRoute` when missing. */
+  routes: ReadonlyArray<AnyRoute>,
 ]
 
 /** What `buildLocation` reads of a location that it builds from. */
@@ -1524,10 +1526,10 @@ export class RouterCore<
       opts = searchOrOpts
     }
 
-    const { notFoundRoute } = this.options
-    const [branch, rawParams, , isMissing] = matchPathname(this, next.pathname)
-    const routes =
-      isMissing && notFoundRoute ? [...branch, notFoundRoute] : branch
+    const [branch, rawParams, , isMissing, routes] = matchPathname(
+      this,
+      next.pathname,
+    )
 
     const matches: Array<AnyRouteMatch> = []
     let missing!: AnyRouteMatch
@@ -1679,7 +1681,7 @@ export class RouterCore<
     }
     const deepest = matches[branch.length - 1]!
     this._base.set(next, [deepest.fullPath, { ...deepest.search }, params])
-    if (isMissing && !notFoundRoute) {
+    if (isMissing && routes === branch) {
       // The deepest route that can have children has none for this URL.
       missing._notFound = true
     }
@@ -1780,10 +1782,7 @@ export class RouterCore<
         // typed destination mismatch, not a concrete URL to route-match.
         destRoutes = []
       } else {
-        const [branch, , , isMissing] = matchPathname(this, nextTo)
-        const { notFoundRoute } = this.options
-        destRoutes =
-          isMissing && notFoundRoute ? [...branch, notFoundRoute] : branch
+        destRoutes = matchPathname(this, nextTo)[4 /* routes */]
       }
 
       let nextPathname = nextTo
@@ -2438,12 +2437,16 @@ function matchPathname(
   const path = trimPathRight(pathname)
   const match = findRouteMatch(path, router.processedTree, true)
   const route = match?.route ?? router.routesById[rootRouteId]!
+  const branch = (route._branch ??= buildRouteBranch(route))
   const params = match?.rawParams
+  const isMissing = params ? route.path !== '/' && params['**'] : path
+  const { notFoundRoute } = router.options
   return [
-    (route._branch ??= buildRouteBranch(route)),
+    branch,
     copy || !params ? copyParams(params) : params,
     match?.route,
-    params ? route.path !== '/' && params['**'] : path,
+    isMissing,
+    isMissing && notFoundRoute ? [...branch, notFoundRoute] : branch,
   ]
 }
 
