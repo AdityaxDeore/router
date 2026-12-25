@@ -55,7 +55,7 @@ export function preloadComponent(
 function preloadPair(page: unknown, fallback: unknown) {
   const first = preloadComponent(page)
   const second = preloadComponent(fallback)
-  return first && second ? first.then(() => second) : (first ?? second)
+  return first ? first.then(() => second) : second
 }
 
 export function preparePending(router: AnyRouter, route: AnyRoute) {
@@ -65,11 +65,9 @@ export function preparePending(router: AnyRouter, route: AnyRoute) {
   )
 }
 
-export function loadRouteChunk(route: AnyRoute): Promise<void> | undefined {
-  const prepare = () =>
-    preloadPair(route.options.component, route.options.pendingComponent)
-  const loading = loadOptions(route)
-  return loading ? loading.then(prepare) : prepare()
+export async function loadRouteChunk(route: AnyRoute): Promise<void> {
+  await loadOptions(route)
+  await preloadPair(route.options.component, route.options.pendingComponent)
 }
 
 export function loadOptions(route: AnyRoute): Promise<void> | undefined {
@@ -118,8 +116,8 @@ export function importViews(
 }
 
 /** Whether the outlet of a match shows a failure. */
-function hasOutlet(match?: AnyRouteMatch) {
-  return match?._notFound || match?._error
+function hasOutlet(match: AnyRouteMatch) {
+  return match._notFound || match._error
 }
 
 export function isTerminalMatch(match: AnyRouteMatch) {
@@ -1492,9 +1490,6 @@ export async function loadClientRoute(
     if (!preflight.signal.aborted) {
       router.emit({ type, ...changeInfo })
     }
-  }
-  if (preflight.signal.aborted) {
-    return router._settled
   }
   // The first load after a hydration continues the lane that it restored.
   const [controller, matches, resolvedPrefix] = router._handoff?.() || [

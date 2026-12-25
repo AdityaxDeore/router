@@ -2207,8 +2207,7 @@ export class RouterCore<
     )
   }
 
-  loadRouteChunk: (route: AnyRoute) => Promise<void> | undefined =
-    loadRouteChunk
+  loadRouteChunk: (route: AnyRoute) => Promise<void> = loadRouteChunk
 
   preloadRoute: PreloadRouteFn<
     TRouteTree,
