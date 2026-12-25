@@ -2428,16 +2428,14 @@ function copyParams<T>(
 }
 
 function resolveNextParams(
-  spec: unknown,
+  spec: any,
   base: Record<string, unknown>,
 ): Record<string, unknown> {
   if (spec === undefined || spec === true) {
     return base
   }
-  if (spec === false || spec === null) {
-    return createNull()
-  }
-  const next = copyParams(base)
+  // `false` and `null` drop the current params.
+  const next = copyParams(spec && base)
   return Object.assign(next, typeof spec === 'function' ? spec(next) : spec)
 }
 
@@ -2494,7 +2492,7 @@ function getSearchMiddlewares(
     }
 
     if (includeValidateSearch && routeValidateSearch) {
-      const validate: SearchMiddleware<any> = ({ search, next, meta }) => {
+      middlewares.push(({ search, next, meta }) => {
         const result = next(search)
         try {
           const validated = validateSearch(routeValidateSearch, result)
@@ -2511,9 +2509,7 @@ function getSearchMiddlewares(
           // ignore errors here because they are already handled in matchRoutes
         }
         return result
-      }
-
-      middlewares.push(validate)
+      })
     }
   }
 
