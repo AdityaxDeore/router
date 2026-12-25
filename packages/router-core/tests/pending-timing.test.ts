@@ -26,9 +26,19 @@ function renderUpdates(router: AnyRouter) {
 }
 
 function setup(
-  options: { guardMs?: number; loaderMs?: number; pendingMinMs?: number } = {},
+  options: {
+    guardMs?: number
+    loaderMs?: number
+    pendingMs?: number
+    pendingMinMs?: number
+  } = {},
 ) {
-  const { guardMs = 0, loaderMs = 1000, pendingMinMs = 0 } = options
+  const {
+    guardMs = 0,
+    loaderMs = 1000,
+    pendingMs = 100,
+    pendingMinMs = 0,
+  } = options
   const root = new BaseRootRoute({})
   const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
   // Has no pending component of its own.
@@ -45,7 +55,7 @@ function setup(
     }),
     loader: () => wait(loaderMs),
     gcTime: 0,
-    pendingMs: 100,
+    pendingMs,
     pendingMinMs,
     pendingComponent: () => null,
   })
@@ -592,6 +602,109 @@ describe('pending UI timing', () => {
     } finally {
       delete browser.startViewTransition
     }
+  })
+
+  test('pending UI that renders while the browser captures the old page stays for pendingMinMs', async () => {
+    const { router, visit, shown } = setup({ loaderMs: 101, pendingMinMs: 50 })
+    router.update({ ...router.options, defaultViewTransition: true })
+    await router.load()
+    router.startTransition = async (publish) => {
+      publish()
+      await wait(5)
+      return true
+    }
+    const browser = document as any
+    browser.startViewTransition = (update: () => Promise<void>) => ({
+      updateCallbackDone: wait(10).then(update),
+    })
+    try {
+      const navigation = visit(1)
+      // Offered after 100 ms, rendered after 105 ms.
+      await vi.advanceTimersByTimeAsync(154)
+      expect(shown()).toEqual(['pending', 1])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(shown()).toEqual(['success', 1])
+      await vi.runAllTimersAsync()
+      await navigation
+    } finally {
+      delete browser.startViewTransition
+    }
+  })
+
+  test('visible pending UI does not start its minimum time again for another navigation', async () => {
+    const { router, visit, shown } = setup({ loaderMs: 250, pendingMinMs: 200 })
+    renderUpdates(router)
+    await router.load()
+
+    const first = visit(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(shown()).toEqual(['pending', 1])
+    const second = visit(2)
+    await vi.advanceTimersByTimeAsync(99)
+    expect(shown()).toEqual(['pending', 2])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(shown()).toEqual(['success', 2])
+    await Promise.all([first, second])
+  })
+
+  test.each([
+    { name: 'the defaults', options: {}, pendingMs: 1000, pendingMinMs: 500 },
+    {
+      name: 'the options of the router',
+      options: { defaultPendingMs: 100, defaultPendingMinMs: 300 },
+      pendingMs: 100,
+      pendingMinMs: 300,
+    },
+  ])(
+    'a page without pending options of its own follows $name',
+    async ({ options, pendingMs, pendingMinMs }) => {
+      const root = new BaseRootRoute({})
+      const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
+      const page = new BaseRoute({
+        getParentRoute: () => root,
+        path: '/page',
+        loader: () => wait(pendingMs + 1),
+      })
+      // Adapters declare the router default; core only reads it.
+      const routerOptions = {
+        routeTree: root.addChildren([home, page]),
+        history: createMemoryHistory({ initialEntries: ['/'] }),
+        defaultPendingComponent: () => null,
+        ...options,
+      }
+      const router = createTestRouter(routerOptions)
+      renderUpdates(router)
+      await router.load()
+      const shown = () => {
+        const { routeId, status } = router.state.matches.at(-1)!
+        return [routeId, status]
+      }
+
+      const navigation = router.navigate({ to: '/page' })
+      await vi.advanceTimersByTimeAsync(pendingMs - 1)
+      expect(shown()).toEqual([home.id, 'success'])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(shown()).toEqual([page.id, 'pending'])
+      await vi.advanceTimersByTimeAsync(pendingMinMs - 1)
+      expect(shown()).toEqual([page.id, 'pending'])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(shown()).toEqual([page.id, 'success'])
+      await navigation
+    },
+  )
+
+  test('a page with an infinite pendingMs never shows its pending UI', async () => {
+    const { router, visit, shown, home } = setup({ pendingMs: Infinity })
+    await router.load()
+
+    const navigation = visit(1)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(shown()).toBe(home.id)
+    // Only the loader waits.
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await navigation
+    expect(shown()).toEqual(['success', 1])
   })
 
   test('a load that finishes before pendingMs shows no pending UI later', async () => {

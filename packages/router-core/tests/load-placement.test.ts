@@ -914,6 +914,64 @@ test('a layout whose loader failed is not rendered without its data on the next 
   await done
 })
 
+test('the failure of a guard stays with the view that was chosen for it when the file of a layout arrives later', async () => {
+  const data = createControlledPromise<string>()
+  const loader = vi.fn(() => data)
+  let online = false
+  const root = new BaseRootRoute({})
+  const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
+  const store = new BaseRoute({
+    getParentRoute: () => root,
+    path: 'store',
+    loader,
+    notFoundComponent: () => null,
+  })
+  const shelf = new BaseRoute({
+    getParentRoute: () => store,
+    path: 'shelf',
+    loader: () => 'books',
+  }).lazy(async () => {
+    if (!online) {
+      throw new Error('offline')
+    }
+    return { options: { notFoundComponent: () => null } } as any
+  })
+  const sold = new BaseRoute({
+    getParentRoute: () => shelf,
+    path: 'sold',
+    beforeLoad: () => {
+      throw notFound()
+    },
+  })
+  const book = new BaseRoute({ getParentRoute: () => shelf, path: 'book' })
+  const router = createTestRouter({
+    routeTree: root.addChildren([
+      home,
+      store.addChildren([shelf.addChildren([sold, book])]),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
+
+  const navigation = router.navigate({ to: '/store/shelf/sold' })
+  await vi.waitFor(() => expect(loader).toHaveBeenCalled())
+  online = true
+  const preload = router.preloadRoute({ to: '/store/shelf/book' })
+  await vi.waitFor(() =>
+    expect(shelf.options.notFoundComponent).toBeInstanceOf(Function),
+  )
+  data.resolve('open')
+  await Promise.all([navigation, preload])
+
+  // The shelf has not loaded its data: this navigation needs nothing below
+  // the store.
+  expect(
+    router.state.matches
+      .filter(({ error }) => isNotFound(error))
+      .map(({ routeId, loaderData }) => [routeId, loaderData]),
+  ).toEqual([[store.id, 'open']])
+})
+
 test('a page whose loader failed together with that of its layout is not rendered without its data on the next load', async () => {
   const failsOnce = (ms: number) =>
     vi

@@ -97,6 +97,79 @@ describe('HMR route refresh', () => {
     expect(router.state.matches.at(-1)!.loaderData).toBe('new')
   })
 
+  test.each(['arrives', 'fails'])(
+    'a route file that a hot update replaced is ignored when it %s',
+    async (end) => {
+      const oldFile = createControlledPromise<any>()
+      const importOld = vi.fn(() => oldFile)
+      const importNew = vi.fn(
+        async (): Promise<any> => ({
+          options: { component: newPage },
+        }),
+      )
+      const oldPage = () => null
+      const newPage = () => null
+      const rootRoute = new BaseRootRoute({})
+      const pageRoute = new BaseRoute({
+        getParentRoute: () => rootRoute,
+        path: '/page',
+      }).lazy(importOld)
+      const router = createTestRouter({
+        routeTree: rootRoute.addChildren([pageRoute]),
+        history: createMemoryHistory(),
+      })
+      await router.load()
+      const navigation = router.navigate({ to: '/page' })
+      await vi.waitFor(() => expect(importOld).toHaveBeenCalledOnce())
+
+      // What the code of the router plugin does when a route file is saved.
+      router._replaceRouteChunk!(pageRoute, importNew)
+      const refresh = router._refreshRoute!()
+      await vi.waitFor(() => expect(pageRoute.options.component).toBe(newPage))
+      if (end === 'arrives') {
+        oldFile.resolve({ options: { component: oldPage } })
+      } else {
+        oldFile.reject(new Error('The old file is gone'))
+      }
+      await Promise.all([navigation, refresh])
+      expect(router.state.matches.at(-1)).toMatchObject({
+        routeId: '/page',
+        status: 'success',
+      })
+
+      await router.navigate({ to: '/' })
+      await router.navigate({ to: '/page' })
+      expect(pageRoute.options.component).toBe(newPage)
+      expect(importNew).toHaveBeenCalledOnce()
+    },
+  )
+
+  test('a refresh runs the new route context and loads cached pages again', async () => {
+    const root = new BaseRootRoute({
+      context: (): { version: string } => ({ version: 'old' }),
+    })
+    const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
+    const page = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/page',
+      staleTime: Infinity,
+      loader: ({ context }) => context.version,
+    })
+    const router = createTestRouter({
+      routeTree: root.addChildren([home, page]),
+      history: createMemoryHistory({ initialEntries: ['/page'] }),
+    })
+    await router.load()
+    await router.navigate({ to: '/' })
+
+    root.options.context = () => ({ version: 'new' })
+    await router._refreshRoute!()
+    expect(router.state.matches[0]?.context).toEqual({ version: 'new' })
+
+    await router.navigate({ to: '/page' })
+    expect(router.state.matches.at(-1)?.loaderData).toBe('new')
+  })
+
   test('a link can be preloaded after a refresh', async () => {
     const otherLoader = vi.fn(() => 'other data')
     const rootRoute = new BaseRootRoute({})

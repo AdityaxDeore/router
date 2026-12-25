@@ -2115,6 +2115,92 @@ describe('params.parse notFound', () => {
   })
 })
 
+describe('what the hooks of a route receive', () => {
+  const setup = (hook: string, use: (params: any) => void) => {
+    const rootRoute = new BaseRootRoute({})
+    const appRoute = new BaseRoute({
+      getParentRoute: () => rootRoute,
+      path: '/app',
+    })
+    const listRoute = new BaseRoute({
+      getParentRoute: () => appRoute,
+      path: '/list',
+      [hook]: use,
+    })
+    const detailRoute = new BaseRoute({
+      getParentRoute: () => appRoute,
+      path: '/detail',
+    })
+    return createTestRouter({
+      routeTree: rootRoute.addChildren([
+        appRoute.addChildren([listRoute, detailRoute]),
+      ]),
+      history: createMemoryHistory(),
+    })
+  }
+
+  test.each(['context', 'beforeLoad', 'loader'])(
+    '`navigate` of `%s` starts at the location that it loads',
+    async (hook) => {
+      let navigate!: (opts: { to: string }) => Promise<void>
+      const router = setup(hook, (params) => {
+        navigate = params.navigate
+      })
+      await router.load()
+
+      await router.preloadRoute({ to: '/app/list' })
+      await navigate({ to: '../detail' })
+
+      expect(router.state.location.pathname).toBe('/app/detail')
+    },
+  )
+
+  test.each(['context', 'beforeLoad'])(
+    '`buildLocation` of `%s` builds the location of a link',
+    async (hook) => {
+      const hrefs: Array<string> = []
+      const router = setup(hook, ({ buildLocation }) => {
+        hrefs.push(
+          buildLocation({ to: '/app/detail', search: { from: 'list' } }).href,
+        )
+      })
+
+      await router.navigate({ to: '/app/list' })
+
+      expect(hrefs).toEqual(['/app/detail?from=list'])
+    },
+  )
+
+  test('a loader receives its route', async () => {
+    const routes: Array<string> = []
+    const router = setup('loader', ({ route }) => {
+      routes.push(route.id)
+    })
+
+    await router.navigate({ to: '/app/list' })
+
+    expect(routes).toEqual(['/app/list'])
+  })
+
+  test('`context` of the root gets an object without a router context, once', async () => {
+    const contexts: Array<unknown> = []
+    const router = createTestRouter({
+      routeTree: new BaseRootRoute({
+        // Returns nothing, which counts as a result.
+        context: ({ context }) => {
+          contexts.push(context)
+        },
+      }),
+      history: createMemoryHistory(),
+    })
+
+    await router.load()
+    await router.invalidate()
+
+    expect(contexts).toEqual([{}])
+  })
+})
+
 describe('routeId in context options', () => {
   test('beforeLoad and context receive correct routeId for root route', async () => {
     const beforeLoad = vi.fn()
@@ -2310,6 +2396,158 @@ describe('routeId in context options', () => {
       }),
     )
   })
+})
+
+test.each(['onBeforeNavigate', 'onBeforeLoad'] as const)(
+  'load() waits for the page that a listener of %s opens instead',
+  async (type) => {
+    const data = createControlledPromise<string>()
+    const loader = vi.fn()
+    const root = new BaseRootRoute({})
+    const page = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/page',
+      loader,
+    })
+    const login = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/login',
+      loader: () => data,
+    })
+    const router = createTestRouter({
+      routeTree: root.addChildren([page, login]),
+      history: createMemoryHistory({ initialEntries: ['/page'] }),
+    })
+    router.subscribe(type, ({ toLocation }) => {
+      if (toLocation.pathname === '/page') {
+        void router.navigate({ to: '/login' })
+      }
+    })
+
+    const loaded = vi.fn()
+    const load = router.load().then(loaded)
+    await sleep(0)
+    expect(loaded).not.toHaveBeenCalled()
+
+    data.resolve('form')
+    await load
+    expect(router.state.matches.at(-1)).toMatchObject({
+      routeId: login.id,
+      loaderData: 'form',
+    })
+    expect(loader).not.toHaveBeenCalled()
+  },
+)
+
+test('a page that renders after the next navigation began does not end it', async () => {
+  const data = createControlledPromise<string>()
+  const root = new BaseRootRoute({})
+  const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
+  const first = new BaseRoute({ getParentRoute: () => root, path: '/first' })
+  const second = new BaseRoute({
+    getParentRoute: () => root,
+    path: '/second',
+    loader: () => data,
+  })
+  const router = createTestRouter({
+    routeTree: root.addChildren([home, first, second]),
+    history: createMemoryHistory(),
+  })
+  await router.load()
+
+  const rendered = createControlledPromise<boolean>()
+  router.startTransition = (publish) => {
+    publish()
+    return rendered
+  }
+  const navigation = router.navigate({ to: '/first' })
+  await vi.waitFor(() => {
+    expect(router.state.matches.at(-1)?.routeId).toBe(first.id)
+  })
+  const next = router.navigate({ to: '/second' })
+  rendered.resolve(true)
+  await sleep(0)
+  expect(router.state.status).toBe('pending')
+  expect(router.state.resolvedLocation?.pathname).toBe('/')
+
+  data.resolve('data')
+  await Promise.all([navigation, next])
+  expect(router.state.status).toBe('idle')
+  expect(router.state.resolvedLocation?.pathname).toBe('/second')
+})
+
+describe('the data of a page that was left or preloaded', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const countLoads = async (
+    use: 'navigate' | 'preloadRoute',
+    options: Record<string, unknown>,
+    time: number,
+  ) => {
+    vi.setSystemTime(0)
+    const loader = vi.fn()
+    const root = new BaseRootRoute({})
+    const home = new BaseRoute({ getParentRoute: () => root, path: '/' })
+    const other = new BaseRoute({ getParentRoute: () => root, path: '/other' })
+    const page = new BaseRoute({
+      getParentRoute: () => root,
+      path: '/page',
+      loader,
+    })
+    const router = createTestRouter({
+      routeTree: root.addChildren([home, other, page]),
+      history: createMemoryHistory(),
+      ...options,
+    })
+    const visit = () =>
+      use === 'navigate'
+        ? router.navigate({ to: '/page' })
+        : router.preloadRoute({ to: '/page' })
+    await router.load()
+
+    await visit()
+    await router.navigate({ to: '/' })
+    vi.setSystemTime(time)
+    // Expired data is dropped at the end of a navigation.
+    await router.navigate({ to: '/other' })
+    await visit()
+    return loader.mock.calls.length
+  }
+
+  test.each<{
+    use: 'navigate' | 'preloadRoute'
+    options: Record<string, unknown>
+    time: number
+  }>([
+    { use: 'navigate', options: { defaultStaleTime: 100 }, time: 100 },
+    {
+      use: 'navigate',
+      options: { defaultStaleTime: Infinity, defaultGcTime: 100 },
+      time: 100,
+    },
+    { use: 'preloadRoute', options: {}, time: 30_000 },
+    {
+      use: 'preloadRoute',
+      options: { defaultPreloadStaleTime: 100 },
+      time: 100,
+    },
+    {
+      use: 'preloadRoute',
+      options: { defaultPreloadStaleTime: Infinity, defaultPreloadGcTime: 100 },
+      time: 100,
+    },
+  ])(
+    'is used by `$use` for $time ms with the router options $options',
+    async ({ use, options, time }) => {
+      expect(await countLoads(use, options, time - 1)).toBe(1)
+      expect(await countLoads(use, options, time)).toBe(2)
+    },
+  )
 })
 
 function sleep(ms: number) {
