@@ -652,13 +652,10 @@ async function executeClientLane(
   const signal = controller.signal
   // The committed page. A match below a failure is not on it.
   const base = _getRenderedMatches(router._committed)
-  const offer = (now?: boolean) => offerPending(router, tx, retainedEnd, now)
+  const offer = () => offerPending(router, tx, retainedEnd)
   const tasks: Array<LoaderTask> = []
   // The code of a page that is still loading, by match index.
   const pages: Array<Promise<void> | undefined> = []
-  // Whether the first match that waits needs more than the code of its page. That
-  // code can be there already and still come as a promise.
-  let needsMore: boolean | undefined
   // Loaders that refresh stale data while the lane already shows it.
   const refreshes: Array<LoaderTask> = []
   // What the loader of the next planned match is handed as its parent.
@@ -928,7 +925,6 @@ async function executeClientLane(
       // What is on screen stays there.
       if (index >= retainedEnd) {
         match.status = 'pending'
-        needsMore ??= missing > 1 || !pages[index]
       }
     } else {
       match.status = 'success'
@@ -1062,7 +1058,7 @@ async function executeClientLane(
         setFetching(router, tx, match, 'beforeLoad')
         if (index >= retainedEnd) {
           match.status = 'pending'
-          offer(true)
+          offer()
         }
         result = await result
       }
@@ -1090,7 +1086,7 @@ async function executeClientLane(
     }
     const files = importViews(router, matches, source)
     if (files) {
-      offer(true)
+      offer()
       await files
     }
     // Nothing below the match that displays a guard failure is loaded.
@@ -1102,7 +1098,7 @@ async function executeClientLane(
   const waits = tasks.length || pages.length || failure
   if (waits || router._pending) {
     // A fallback that an earlier load shows follows this load.
-    offer(needsMore)
+    offer()
   }
   releaseLoaders(router, tx[6 /* reserved */])
   // A lane without loaders, imports or failures is ready as matched.
@@ -1131,9 +1127,10 @@ async function executeClientLane(
  * A replacement load for the same match keeps the timer; choosing a different
  * match resets it. `pendingMinMs` starts after the fallback renders.
  *
- * Without `now`, a fallback appears a task later at the earliest: a load that
- * can end in this turn shows none. With the pending component as `now`, its code
- * has settled.
+ * A fallback appears a task later at the earliest: a load that can end in this
+ * turn shows none. The first page does not wait: without its fallback the
+ * browser could paint an empty page. Only the timers set `now`. With the pending
+ * component as `now`, its code has settled.
  */
 function offerPending(
   router: AnyRouter,
@@ -1196,7 +1193,7 @@ function offerPending(
     clearTimeout(session[2 /* revealTimer */])
     // Node.js warns about a negative delay.
     const remaining = Math.max(0, session[1 /* deadline */] - Date.now())
-    if (!now || remaining) {
+    if ((!now && presented.length) || remaining) {
       session[2 /* revealTimer */] = setTimeout(
         offerPending,
         remaining,

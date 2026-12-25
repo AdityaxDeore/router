@@ -246,7 +246,7 @@ test('overlapping invalidations keep the latest context through completion', asy
       await secondChildLoaderStarted
       await Promise.resolve()
     })
-    expect(screen.getByTestId('child-pending')).toHaveTextContent(
+    expect(await screen.findByTestId('child-pending')).toHaveTextContent(
       'Loading child',
     )
     expect(screen.getByTestId('root-context')).toHaveTextContent(
