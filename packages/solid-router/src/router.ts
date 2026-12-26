@@ -2,6 +2,7 @@ import * as Solid from 'solid-js'
 import { RouterCore } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
 import { getStoreFactory } from './routerStores'
+import { asError } from './utils'
 import type { RouterHistory } from '@tanstack/history'
 import type {
   AnyRoute,
@@ -103,6 +104,10 @@ export class Router<
   ) {
     super(options, getStoreFactory)
     if (!(isServer ?? this.isServer)) {
+      // While Solid waits for code, `state` has the failed page only inside of
+      // the transition that is going to show it.
+      this._report = (report, error) =>
+        Solid.startTransition(() => report(asError(error)))
       const { matches, published } = this.stores
       const { set } = matches
       const [isSuspended, startTransition] = Solid.useTransition()

@@ -6,6 +6,7 @@ import {
   CatchBoundary,
   ErrorComponent,
   Link,
+  Navigate,
   Outlet,
   RouterProvider,
   createLazyRoute,
@@ -13,6 +14,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   useMatch,
   useMatches,
 } from '../src'
@@ -522,4 +524,104 @@ test('staying beforeLoad does not prematurely reset CatchBoundary while useMatch
   expect(screen.getByTestId('root-fetching')).toHaveTextContent('false')
   expect(screen.getByTestId('layout-fetching')).toHaveTextContent('false')
   expect(screen.getByTestId('matches-fetching')).toHaveTextContent('false')
+})
+
+const down = new Error('down')
+test.each([
+  ['an Error', down, down],
+  ['a string', 'down', new Error('down', { cause: 'down' })],
+])(
+  'onCatch gets %s of a loader once, as an Error',
+  async (_, thrown, error) => {
+    const defaultOnCatch = vi.fn()
+    const rootRoute = createRootRoute()
+    const indexRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      loader: () => {
+        throw thrown
+      },
+    })
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([indexRoute]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+      defaultErrorComponent: () => <div>Error view</div>,
+      defaultOnCatch,
+    })
+
+    render(() => <RouterProvider router={router} />)
+
+    expect(await screen.findByText('Error view')).toBeInTheDocument()
+    await vi.waitFor(() => expect(defaultOnCatch).toHaveBeenCalledTimes(1))
+    expect(defaultOnCatch.mock.calls[0]![0]).toEqual(error)
+  },
+)
+
+test('onCatch finds the failed page in the state of a router that still waits for code', async () => {
+  const seen = vi.fn()
+  const guard = createControlledPromise<void>()
+  const pendingCode = createControlledPromise<void>()
+  const loadPending = vi.fn(async () => {
+    await pendingCode
+    return { default: () => <div>Pending</div> }
+  })
+  const rootRoute = createRootRoute({
+    beforeLoad: () => guard,
+    pendingMs: 0,
+    pendingComponent: lazyRouteComponent(loadPending),
+  })
+  const onError = vi.fn()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    loader: () => {
+      throw new Error('down')
+    },
+    onError,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultErrorComponent: () => <div>Error view</div>,
+    defaultOnCatch: () => seen(router.state.matches.at(-1)?.status),
+  })
+
+  render(() => <RouterProvider router={router} />)
+  await vi.waitFor(() => expect(loadPending).toHaveBeenCalled())
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  guard.resolve()
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled())
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  pendingCode.resolve()
+
+  expect(await screen.findByText('Error view')).toBeInTheDocument()
+  await vi.waitFor(() => expect(seen).toHaveBeenCalledExactlyOnceWith('error'))
+})
+
+test('onCatch gets a load error whose view navigates at once', async () => {
+  const defaultOnCatch = vi.fn()
+  const rootRoute = createRootRoute()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    loader: () => {
+      throw new Error('signed out')
+    },
+    errorComponent: () => <Navigate to="/login" />,
+  })
+  const loginRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/login',
+    component: () => <div>Login</div>,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, loginRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultOnCatch,
+  })
+
+  render(() => <RouterProvider router={router} />)
+
+  expect(await screen.findByText('Login')).toBeInTheDocument()
+  expect(defaultOnCatch).toHaveBeenCalledTimes(1)
 })
