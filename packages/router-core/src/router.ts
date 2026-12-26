@@ -827,10 +827,7 @@ type LocationBase = [
   params: Record<string, any>,
 ]
 
-export type EmitFn = (
-  type: keyof RouterEvents,
-  info: NavigationEventInfo,
-) => void
+export type EmitFn = (routerEvent: RouterEvent) => void
 
 export type LoadFn = (opts?: {
   sync?: boolean
@@ -1425,11 +1422,11 @@ export class RouterCore<
     }
   }
 
-  emit(type: keyof RouterEvents, info: NavigationEventInfo): void {
+  emit(routerEvent: RouterEvent): void {
     for (const listener of this.subscribers) {
-      if (listener.eventType === type) {
+      if (listener.eventType === routerEvent.type) {
         try {
-          listener.fn({ type, ...info })
+          listener.fn(routerEvent)
         } catch (e) {
           console.error(e)
         }
@@ -2114,10 +2111,8 @@ export class RouterCore<
     return loadClientRoute(this, opts)
   }
 
-  startViewTransition(
-    update: () => Promise<void>,
-    changeInfo: NavigationEventInfo,
-  ): Promise<void> {
+  // Apps wrap this function, so it works without `this`.
+  startViewTransition = (update: () => Promise<void>): Promise<void> => {
     // The navigation decides, otherwise the router default.
     const transition: any =
       this.shouldViewTransition ?? this.options.defaultViewTransition
@@ -2132,7 +2127,12 @@ export class RouterCore<
     }
     const types =
       typeof transition.types === 'function'
-        ? transition.types(changeInfo)
+        ? transition.types(
+            getLocationChangeInfo(
+              this.latestLocation,
+              this.stores.resolvedLocation.get(),
+            ),
+          )
         : transition.types
     if (types === false) {
       return update()
