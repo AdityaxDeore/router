@@ -324,6 +324,10 @@ export function createBrowserHistory(opts?: {
           '',
           update[0 /* href */],
         )
+      } catch (error) {
+        // The browser still shows the entry before.
+        browserLocation = parseLocation()
+        throw error
       } finally {
         isFlushing = false
       }
@@ -398,7 +402,7 @@ export function createBrowserHistory(opts?: {
         nextLocation,
         action: type,
       })
-      if (browserLocation !== nextLocation) {
+      if (isDestroyed || browserLocation !== nextLocation) {
         // Another navigation has already taken the place of this one.
         return
       }
@@ -483,6 +487,8 @@ export function createBrowserHistory(opts?: {
   ) => {
     const original = nativeHistory[method]
     nativeHistory[method] = (...args: Array<unknown>) => {
+      // The update that the router has queued before comes first.
+      flush()
       original.apply(nativeHistory, args)
       if (!isFlushing && !history._ignoreSubscribers) {
         browserLocation = currentLocation = parseLocation()

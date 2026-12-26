@@ -74,6 +74,53 @@ describe('the answer of a blocker about the back button', () => {
     expect(blockerFn).toHaveBeenCalledTimes(2)
   })
 
+  test('returns to the page that it keeps after a failed update', async () => {
+    const pushState = vi.spyOn(window.history, 'pushState')
+    history = createBrowserHistory()
+    // Browsers limit how often the URL can change.
+    pushState.mockImplementationOnce(() => {
+      throw new Error('too many calls')
+    })
+    history.push('/a')
+    expect(() => history.flush()).toThrow('too many calls')
+    history.push('/draft')
+    history.flush()
+    history.block({ enableBeforeUnload: false, blockerFn: () => true })
+
+    await goBack()
+    await vi.waitUntil(() => window.location.pathname === '/draft')
+    expect(history.location.pathname).toBe('/draft')
+    history.destroy()
+    pushState.mockRestore()
+  })
+
+  test.each([true, false])(
+    'does not count once the history is destroyed (blocked: %s)',
+    async (isBlocked) => {
+      history = createBrowserHistory()
+      history.push('/closing')
+      history.flush()
+      let answer!: (isBlocked: boolean) => void
+      history.block({
+        enableBeforeUnload: false,
+        blockerFn: () =>
+          new Promise((resolve) => {
+            answer = resolve
+          }),
+      })
+      const subscriber = vi.fn()
+      history.subscribe(subscriber)
+
+      await goBack()
+      const { href } = window.location
+      history.destroy()
+      answer(isBlocked)
+      await settle()
+      expect(window.location.href).toBe(href)
+      expect(subscriber).not.toHaveBeenCalled()
+    },
+  )
+
   describe('while the visitor or the app goes on', () => {
     let answers: Array<(isBlocked: boolean) => void>
     let unblock: () => void

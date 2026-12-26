@@ -609,6 +609,36 @@ describe('createBrowserHistory', () => {
       history.destroy()
     })
 
+    test('ends at the URL that other code sets right after a navigation', async () => {
+      const history = createBrowserHistory()
+      history.push('/home')
+      window.history.replaceState({}, '', '/welcome')
+      await Promise.resolve()
+
+      expect(window.location.pathname).toBe('/welcome')
+      expect(history.location.pathname).toBe('/welcome')
+      expect(history.canGoBack()).toBe(true)
+      history.destroy()
+    })
+
+    test('puts an entry of other code on top of a navigation right before it', async () => {
+      const history = createBrowserHistory()
+      history.push('/home')
+      window.history.pushState({}, '', '/home#dialog')
+      await Promise.resolve()
+      expect(window.location.hash).toBe('#dialog')
+      expect(history.location.hash).toBe('#dialog')
+
+      const popped = new Promise((resolve) => {
+        window.addEventListener('popstate', resolve, { once: true })
+      })
+      window.history.back()
+      await popped
+      expect(window.location.href).toMatch(/\/home$/)
+      expect(history.location.href).toBe('/home')
+      history.destroy()
+    })
+
     test('shows its own changes to code that patches the browser history later', () => {
       const history = createBrowserHistory()
       const subscriber = vi.fn()
