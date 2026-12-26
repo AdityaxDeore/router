@@ -141,9 +141,10 @@ The `RouterOptions` type accepts an object with the following properties and met
 
 ### `defaultOnCatch` property
 
-- Type: `(error: unknown, errorInfo: ErrorInfo) => void`
+- Type: `(error: unknown, errorInfo: ErrorInfo) => void` in React; `(error: Error) => void` in Solid; `(error: unknown) => void` in Vue
 - Optional
-- The default `onCatch` handler for errors caught by the Router ErrorBoundary
+- The default [`onCatch`](./RouteOptionsType.md#oncatch-property) handler of routes. Use it to send the errors that users see, thrown while loading or rendering, to an error reporting service
+- In React, `errorInfo.componentStack` is only set for errors thrown while rendering, and the `onCaughtError` option of `createRoot` and `hydrateRoot` doesn't receive load errors
 
 ### `disableGlobalCatchBoundary` property
 

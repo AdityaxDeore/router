@@ -580,6 +580,29 @@ export function fallbackComponent(router: AnyRouter, match: AnyRouteMatch) {
 }
 
 /**
+ * No error boundary catches a load error, so the router reports the one that
+ * published matches display. In a microtask, because a callback that throws
+ * must not end the load.
+ */
+function reportError(router: AnyRouter, matches: Array<AnyRouteMatch>): void {
+  const match = matches.find(isTerminalMatch)
+  if (match?._error || match?.status === 'error') {
+    const report = (error: unknown) => {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(`Warning: Error in route match: ${match.id}`, error)
+      }
+      ;(
+        getRoute(router, match).options.onCatch ??
+        (router.options as any).defaultOnCatch
+      )?.(error, {})
+    }
+    queueMicrotask(
+      () => router._report?.(report, match.error) ?? report(match.error),
+    )
+  }
+}
+
+/**
  * Resolves with the failure that decides a batch of loaders: a redirect or
  * cancellation as soon as it happens, otherwise the shallowest failed route.
  */
@@ -1128,6 +1151,9 @@ async function executeClientLane(
       }
     }
     publishMatches(router, next)
+    if (failure) {
+      reportError(router, next)
+    }
     transferMatchResources(router, matches)
   }
 
@@ -1547,6 +1573,7 @@ export function commitMatches(
   // Publish lifecycle membership with its branch before observers can reenter.
   const nextEnd = (router._lifecycleEnd = lifecycleEnd(matches))
   publishMatches(router, matches)
+  reportError(router, matches)
   // Retained cache objects keep their leases; only departing owners need handoff.
   transferMatchResources(router, previous, cached, previousCached)
   if (process.env.NODE_ENV !== 'production') {
@@ -2285,4 +2312,5 @@ export async function hydrate(router: AnyRouter): Promise<void> {
       router.stores.resolvedLocation.set(router.stores.location.get())
     }
   })
+  reportError(router, presented)
 }
