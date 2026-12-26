@@ -303,6 +303,9 @@ export const Outlet = () => {
 
   const router = useRouter()
   const nearestParentMatch = Solid.useContext(nearestMatchContext)
+  if (nearestParentMatch[3 /* isFailureView */]) {
+    return null
+  }
   const parentMatch = nearestParentMatch[1 /* match */]
   const routeId = nearestParentMatch[0 /* route id */]
   const route = router.routesById[routeId()!]!
@@ -311,23 +314,25 @@ export const Outlet = () => {
   // displays in its place.
   const outlet = () => {
     const parent = parentMatch()
-    return (
-      parent &&
-      (parent._notFound
-        ? 1
-        : parent._error
-          ? 2
-          : router.stores.published.get()[parent.index + 1]?.routeId)
-    )
+    const next = parent && router.stores.published.get()[parent.index + 1]
+    return parent?._notFound
+      ? 1
+      : parent?._error
+        ? 2
+        : // A route that failed itself gives up the pages below it.
+          (!parent?.error || next?.status !== 'pending') && next?.routeId
   }
 
   return (
     <Solid.Show when={outlet()} keyed>
       {(child: string | number) => {
         if (typeof child !== 'string') {
-          const fallback = renderFallback(
-            router,
-            parentMatch as () => AnyRouteMatch,
+          const fallback = (
+            <nearestMatchContext.Provider
+              value={[routeId, parentMatch, nearestParentMatch[2], true]}
+            >
+              {renderFallback(router, parentMatch as () => AnyRouteMatch)}
+            </nearestMatchContext.Provider>
           )
           // The root's outlet restores scroll like the page it replaces.
           return renderScrollRestoration
