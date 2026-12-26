@@ -133,13 +133,9 @@ import type { GetStoreConfig, RouterStores } from './stores'
 // build drops a plain `import './history'` from the published declarations.
 export type * from './history'
 
+/** Every URL of an origin starts with it, unless there are credentials in between. */
 function isExternalUrl(url: URL, origin: string) {
-  return (
-    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
-    url.origin !== origin ||
-    !!url.username ||
-    !!url.password
-  )
+  return !url.href.startsWith(origin + '/')
 }
 
 function getUrlPath(url: URL) {
@@ -1878,7 +1874,8 @@ export class RouterCore<
       if (this.rewrite) {
         // With rewrite, we need to construct URL to apply the rewrite
         const url = new URL(fullPath, this.origin)
-        const origin = url.origin
+        // `url.origin` can be "null" for a custom scheme.
+        const origin = url.protocol + '//' + url.host
         const rewrittenUrl = executeRewriteOutput(this.rewrite, url)
         href = getUrlPath(url)
         // If rewrite changed the origin, publicHref needs full URL
