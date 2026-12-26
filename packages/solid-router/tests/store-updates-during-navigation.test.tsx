@@ -127,7 +127,7 @@ describe("Store doesn't update *too many* times during navigation", () => {
     const params = setup({
       beforeLoad: () => resolveAfter(100, { foo: 'bar' }),
       loader: () => resolveAfter(100, { hello: 'world' }),
-      defaultPendingMs: 100,
+      defaultPendingMs: 50,
       defaultPendingMinMs: 300,
     })
 
@@ -161,9 +161,8 @@ describe("Store doesn't update *too many* times during navigation", () => {
   test('sync beforeLoad', async () => {
     const params = setup({
       beforeLoad: () => ({ foo: 'bar' }),
-      // Longer than `defaultPendingMs`, so the pending UI always appears.
-      loader: () => resolveAfter(150, { hello: 'world' }),
-      defaultPendingMs: 100,
+      loader: () => resolveAfter(100, { hello: 'world' }),
+      defaultPendingMs: 50,
       defaultPendingMinMs: 300,
     })
 
