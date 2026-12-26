@@ -1842,11 +1842,9 @@ async function restoreLane(
   }
   router._committed = committed
   router._entered = candidates.slice(0, accepted)
-  router.batch(() => {
-    router.stores.setMatches(presented)
-    if (boundary === undefined) {
-      router.stores.resolvedLocation.set(location)
-    }
-  })
+  router.stores.setMatches(presented)
+  if (boundary === undefined) {
+    router.stores.resolvedLocation.set(location)
+  }
   reportError(router, presented)
 }
