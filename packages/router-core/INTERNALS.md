@@ -936,9 +936,10 @@ match is pending like any other: it can show its pending UI below the layout tha
 is going to display the failure, and a layout that is on screen stays. After that
 nothing in the lane waits any more, so a failure never makes room for pending UI.
 
-The match that displays an unknown URL is not retained: its pending UI can
-replace it after `pendingMs` until its own work is done and the code of its
-not-found view is there. It stays while only its parents load again.
+The match that displays an unknown URL follows the same rule. When it is on
+screen, the page that the user leaves stays in its outlet until all guards have
+passed, its own blocking loader is done and the code of the not-found view is
+there.
 
 Components read the route context, and every lane builds it again, one match
 after the other. So no lane is presented below a match whose guard has not

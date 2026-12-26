@@ -1008,7 +1008,7 @@ describe('pending UI timing', () => {
     },
   )
 
-  test('a layout that refreshes stays for pendingMs while the code of its not-found view loads', async () => {
+  test('a layout on screen stays while the code of its not-found view loads', async () => {
     const root = new BaseRootRoute({})
     const layout = new BaseRoute({
       getParentRoute: () => root,
@@ -1031,11 +1031,13 @@ describe('pending UI timing', () => {
 
     await router.invalidate()
     const navigation = router.navigate({ to: '/layout/unknown' as string })
-    await vi.advanceTimersByTimeAsync(99)
-    expect(router.state.matches[1]?.status).toBe('success')
+    await vi.advanceTimersByTimeAsync(199)
+    expect(router.state.matches.map((match) => match.status)).toEqual([
+      'success',
+      'success',
+      'success',
+    ])
     await vi.advanceTimersByTimeAsync(1)
-    expect(router.state.matches[1]?.status).toBe('pending')
-    await vi.advanceTimersByTimeAsync(100)
     expect(router.state.matches[1]).toMatchObject({
       status: 'success',
       _outlet: 'notFound',

@@ -1020,8 +1020,6 @@ async function executeClientLane(
   const leaving = matches.find(
     (match) =>
       statusIn(presented, match) !== 'success' ||
-      // The view of an unknown URL can still miss its code.
-      match._outlet ||
       // `invalidate` can ask for pending UI.
       (match.invalid && match.status === 'pending'),
   )
