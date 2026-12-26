@@ -48,7 +48,8 @@ function emitNavigation(
   fromLocation: ParsedLocation,
   toLocation: ParsedLocation,
 ) {
-  router.emit(type, {
+  router.emit({
+    type,
     fromLocation,
     toLocation,
     pathChanged: true,
