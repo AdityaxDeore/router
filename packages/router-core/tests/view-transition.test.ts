@@ -88,3 +88,25 @@ test('a navigation can opt out of the default transition', async () => {
     expect.any(Function),
   )
 })
+
+// Not documented, but many apps do this to add their own work.
+test('an app can wrap the function that starts the transition', async () => {
+  const { router, startViewTransition } = setup({ typesSupported: true })
+  await router.load()
+  const start = router.startViewTransition
+  const wrapped = vi.fn((update: () => Promise<void>) => start(update))
+  router.startViewTransition = wrapped
+  const types = vi.fn(() => ['slide'])
+
+  await router.navigate({ to: '/page', viewTransition: { types } })
+
+  expect(wrapped).toHaveBeenCalledOnce()
+  expect(types).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ pathChanged: true, hashChanged: false }),
+  )
+  expect(startViewTransition).toHaveBeenCalledExactlyOnceWith({
+    update: expect.any(Function),
+    types: ['slide'],
+  })
+  expect(router.state.matches.at(-1)?.pathname).toBe('/page')
+})
