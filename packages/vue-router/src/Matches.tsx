@@ -80,9 +80,9 @@ const MatchesInner = Vue.defineComponent({
           process.env.NODE_ENV !== 'production'
             ? (error: unknown) => {
                 console.warn(
-                  `Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute!`,
+                  `Warning: The following error wasn't caught by any route! Check the shellComponent, the error, not-found and pending component and the onCatch of your RootRoute, or the defaults of your router.`,
+                  error,
                 )
-                console.warn('Warning:', error)
               }
             : undefined,
         children: childElement,

@@ -568,7 +568,7 @@ export const Route = createFileRoute('/posts')({
 
 ### Handling Errors with `routeOptions.onCatch`
 
-TanStack Router calls `onCatch` on the route whose `errorComponent` displays the error, whether a load has failed or a component has thrown while rendering. Set `defaultOnCatch` on the router to report the errors of all other routes.
+TanStack Router calls `onCatch` on the route that displays the error, whether a load has failed or a component has thrown while rendering. Set `defaultOnCatch` on the router to report the errors of all other routes.
 
 ```tsx
 // src/routes/posts.tsx
@@ -591,7 +591,7 @@ When `beforeLoad` or `loader` fails, TanStack Router checks the route and then i
 
 A route's own failure replaces its component. A healthy parent that handles a child failure keeps its layout and renders the fallback in its `<Outlet />`, skipping any layouts in between. An `<Outlet />` inside this fallback renders nothing. With no explicit handler, the fallback replaces the failed route.
 
-If several routes fail in the same load, the failure closest to the root is shown. If the handling parent's own loader also failed, its error view replaces the layout. A root `shellComponent` still wraps that view.
+If several routes fail in the same load, the failure closest to the root is shown. If the handling parent's own loader also failed, its error view replaces the layout. A root `shellComponent` still wraps that view, also when it is the built-in one.
 
 When `beforeLoad` fails, the loaders of the routes that the fallback hides do not run. The routes that stay visible load under the usual cache rules.
 
