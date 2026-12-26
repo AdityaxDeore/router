@@ -804,6 +804,16 @@ stays on the failure for the rest of the load: a file that could not be imported
 before the choice and is imported later cannot move the failure to a layout that
 has not loaded its data.
 
+A placed failure is not thrown again, so no error boundary of the framework sees
+it. The client reports it to `onCatch` of the displaying route or to
+`defaultOnCatch` when it publishes the matches that display it: at a commit, after
+a background refresh that has failed, and at the end of a hydration that leaves
+nothing to load. The callback runs in a microtask of its own, because it can throw
+or navigate, and finds the failed page in `router.state`. Solid runs it inside of
+the transition that shows the page, because the state changes for the rest of the
+app when that transition ends. Nothing is reported for a preload or for a load that
+is replaced before its commit, because nobody sees it.
+
 A global path miss is terminal by `_notFound` even when the selected match
 remains successful and has no error attached. An explicit not-found reduced to
 root also attaches its error there. Both forms cap rendering and hydration and

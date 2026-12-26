@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/vue'
-import { Suspense, defineComponent, ref } from 'vue'
+import { Suspense, defineComponent, onMounted, ref } from 'vue'
 import { createControlledPromise } from '@tanstack/router-core'
 
 import {
@@ -658,4 +658,64 @@ test('onCatch runs once for an error of a route that also has a notFoundComponen
 
   expect(await screen.findByText('Error view')).toBeInTheDocument()
   expect(onCatch).toHaveBeenCalledTimes(1)
+})
+
+test('onCatch gets a load error once', async () => {
+  const defaultOnCatch = vi.fn()
+  const error = new Error('down')
+  const rootRoute = createRootRoute()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    loader: () => {
+      throw error
+    },
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultErrorComponent: () => <div>Error view</div>,
+    defaultOnCatch,
+  })
+
+  render(<RouterProvider router={router} />)
+
+  expect(await screen.findByText('Error view')).toBeInTheDocument()
+  await vi.waitFor(() => expect(defaultOnCatch).toHaveBeenCalledTimes(1))
+  expect(defaultOnCatch.mock.calls[0]![0]).toBe(error)
+})
+
+test('onCatch gets a load error whose view navigates at once', async () => {
+  const defaultOnCatch = vi.fn()
+  const rootRoute = createRootRoute()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    loader: () => {
+      throw new Error('signed out')
+    },
+    errorComponent: defineComponent({
+      setup() {
+        onMounted(() => {
+          void router.navigate({ to: '/login' })
+        })
+        return () => null
+      },
+    }),
+  })
+  const loginRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/login',
+    component: () => <div>Login</div>,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, loginRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultOnCatch,
+  })
+
+  render(<RouterProvider router={router} />)
+
+  expect(await screen.findByText('Login')).toBeInTheDocument()
+  expect(defaultOnCatch).toHaveBeenCalledTimes(1)
 })

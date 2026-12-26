@@ -542,6 +542,29 @@ export function fallbackComponent(router: AnyRouter, match: AnyRouteMatch) {
 }
 
 /**
+ * No error boundary catches a load error, so the router reports the one that
+ * published matches display. In a microtask, because a callback that throws
+ * must not end the load.
+ */
+function reportError(router: AnyRouter, matches: Array<AnyRouteMatch>): void {
+  const match = matches.find(isTerminalMatch)
+  if (match?._error || match?.status === 'error') {
+    const report = (error: unknown) => {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(`Warning: Error in route match: ${match.id}`, error)
+      }
+      ;(
+        getRoute(router, match).options.onCatch ??
+        (router.options as any).defaultOnCatch
+      )?.(error, {})
+    }
+    queueMicrotask(
+      () => router._report?.(report, match.error) ?? report(match.error),
+    )
+  }
+}
+
+/**
  * Resolves with the failure that decides a batch of loaders: a redirect as soon
  * as it happens, otherwise the shallowest failed route.
  */
@@ -986,6 +1009,9 @@ async function executeClientLane(
     if (!signal.aborted) {
       tx[5 /* refreshing */] = []
       publishMatches(router, next)
+      if (failure) {
+        reportError(router, next)
+      }
       releaseLoaders(
         router,
         refreshing.flatMap(({ id, index }) => {
@@ -1318,6 +1344,7 @@ export function commitMatches(
   const entered = router._entered ?? []
   const rendered = (router._entered = _getRenderedMatches(matches))
   publishMatches(router, matches)
+  reportError(router, matches)
   releaseLoaders(router, departing)
   runRouteLifecycle(router, tx, previous, entered, rendered)
 }
@@ -1903,4 +1930,5 @@ async function restoreLane(
       router.stores.resolvedLocation.set(location)
     }
   })
+  reportError(router, presented)
 }
