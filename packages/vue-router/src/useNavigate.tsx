@@ -21,15 +21,27 @@ export function useNavigate<
   }) as UseNavigateResult<TDefaultFrom>
 }
 
+// In a template, `<Navigate replace :reset-scroll="false" />` passes an empty
+// string and a name with a hyphen. Vue only translates the props it knows.
+const flag = { type: [Boolean, Object], default: undefined }
+
 /** Navigates as soon as it is mounted, see `NavigateOptions` for its props. */
 export const Navigate = /* @__PURE__ */ Vue.defineComponent({
   name: 'Navigate',
   inheritAttrs: false,
-  setup(_, { attrs }) {
+  props: {
+    replace: flag,
+    resetScroll: flag,
+    hashScrollIntoView: flag,
+    viewTransition: flag,
+    ignoreBlocker: flag,
+    reloadDocument: flag,
+  },
+  setup(props, { attrs }) {
     const { navigate } = useRouter()
 
     Vue.onMounted(() => {
-      navigate({ ...attrs })
+      navigate({ ...props, ...attrs } as NavigateOptions)
     })
 
     return () => null
