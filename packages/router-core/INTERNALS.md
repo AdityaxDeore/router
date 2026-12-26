@@ -704,11 +704,14 @@ target falls back to the thrower. `false` counts as no handler. When no route
 on the path has an explicit handler, the router default or the built-in view
 is displayed at the start of the search.
 A healthy handling ancestor stays successful and renders the fallback in its
-outlet (`_error` or `_notFound`), even for an undefined payload. A failed route
-or explicitly targeted non-root handler is replaced. The result of the search
-stays on the failure for the rest of the load: a file that could not be imported
-before the choice and is imported later cannot move the failure to a layout that
-has not loaded its data.
+outlet (`_error` or `_notFound`), even for an undefined payload. That fallback
+has no outlet of its own: an `<Outlet />` in it would display the same match
+again. The outlets of another router in it work. A failed route or explicitly
+targeted non-root handler is replaced. An `<Outlet />` in that view renders the
+page below if the page has loaded, and no pending UI, because nothing loads any
+more. The result of the search stays on the failure for the rest of the load: a
+file that could not be imported before the choice and is imported later cannot
+move the failure to a layout that has not loaded its data.
 
 A placed failure is not thrown again, so no error boundary of the framework sees
 it. The client reports it to `onCatch` of the displaying route or to

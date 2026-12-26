@@ -589,7 +589,7 @@ The `routeOptions.errorComponent` option is a component that is rendered when an
 
 When `beforeLoad` or `loader` fails, TanStack Router checks the route and then its parents for an `errorComponent` before using `defaultErrorComponent` or the built-in view.
 
-A route's own failure replaces its component. A healthy parent that handles a child failure keeps its layout and renders the fallback in its `<Outlet />`, skipping any layouts in between. With no explicit handler, the fallback replaces the failed route.
+A route's own failure replaces its component. A healthy parent that handles a child failure keeps its layout and renders the fallback in its `<Outlet />`, skipping any layouts in between. An `<Outlet />` inside this fallback renders nothing. With no explicit handler, the fallback replaces the failed route.
 
 If several routes fail in the same load, the failure closest to the root is shown. If the handling parent's own loader also failed, its error view replaces the layout. A root `shellComponent` still wraps that view.
 
