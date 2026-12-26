@@ -171,7 +171,7 @@ describe('hydration terminal lane', () => {
       const client = makeRouter(false)
       await hydrateApp(container, client)
       expect(container.querySelector('button')).toBe(button)
-      expect(onCatch).not.toHaveBeenCalled()
+      expect(onCatch).toHaveBeenCalledOnce()
       const handler = client.state.matches[owner === 'layout' ? 0 : 1]!
       expect(handler.status).toBe(owner === 'layout' ? 'success' : 'error')
       expect(handler.error).toMatchObject({ message: 'loader failed' })

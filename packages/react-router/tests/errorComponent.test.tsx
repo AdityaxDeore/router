@@ -6,6 +6,7 @@ import {
   ErrorComponent,
   HeadContent,
   Link,
+  Navigate,
   Outlet,
   RouterProvider,
   Scripts,
@@ -355,7 +356,7 @@ test('a lazy load fallback keeps the layout and retries only on invalidation', a
   fireEvent.click(fallback)
   expect(screen.getByText('Offline')).toBe(fallback)
   expect(loader).toHaveBeenCalledOnce()
-  expect(onCatch).not.toHaveBeenCalled()
+  expect(onCatch).toHaveBeenCalledOnce()
   await act(() => router.invalidate())
   expect(screen.getByText('Ready')).toBeVisible()
   expect(screen.getByRole('textbox')).toBe(input)
@@ -1168,4 +1169,94 @@ test('CatchBoundary tracks reset keys while healthy', () => {
   shouldThrow = true
   rerender(<App />)
   expect(screen.getByText('Caught error')).toBeInTheDocument()
+})
+
+test('onCatch gets a load error once', async () => {
+  const defaultOnCatch = vi.fn()
+  const error = new Error('down')
+  const rootRoute = createRootRoute()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    loader: () => {
+      throw error
+    },
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultErrorComponent: () => <div>Error view</div>,
+    defaultOnCatch,
+  })
+
+  render(<RouterProvider router={router} />)
+
+  expect(await screen.findByText('Error view')).toBeInTheDocument()
+  // Handlers read `errorInfo.componentStack`.
+  expect(defaultOnCatch).toHaveBeenCalledExactlyOnceWith(error, {})
+})
+
+test('onCatch does not get a load error whose page the user leaves before it appears', async () => {
+  const defaultOnCatch = vi.fn()
+  const rootRoute = createRootRoute()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    component: () => <div>Home</div>,
+  })
+  const failing = createControlledPromise<void>()
+  const reportsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/reports',
+    pendingMs: 0,
+    pendingMinMs: 60_000,
+    pendingComponent: () => <div>Pending</div>,
+    loader: () => failing,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, reportsRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultErrorComponent: () => <div>Error view</div>,
+    defaultOnCatch,
+  })
+  render(<RouterProvider router={router} />)
+  await screen.findByText('Home')
+
+  act(() => {
+    void router.navigate({ to: '/reports' })
+  })
+  await screen.findByText('Pending')
+  await act(async () => failing.reject(new Error('down')))
+  await act(() => router.navigate({ to: '/' }))
+
+  expect(screen.getByText('Home')).toBeInTheDocument()
+  expect(defaultOnCatch).not.toHaveBeenCalled()
+})
+
+test('onCatch gets a load error whose view navigates at once', async () => {
+  const defaultOnCatch = vi.fn()
+  const rootRoute = createRootRoute()
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    loader: () => {
+      throw new Error('signed out')
+    },
+    errorComponent: () => <Navigate to="/login" />,
+  })
+  const loginRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/login',
+    component: () => <div>Login</div>,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([indexRoute, loginRoute]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultOnCatch,
+  })
+
+  render(<RouterProvider router={router} />)
+
+  expect(await screen.findByText('Login')).toBeInTheDocument()
+  expect(defaultOnCatch).toHaveBeenCalledTimes(1)
 })
