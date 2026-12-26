@@ -247,10 +247,12 @@ export const Outlet = Vue.defineComponent({
     }
 
     const nearest = Vue.inject(matchContext, undefined)
-    if (!nearest) {
+    if (!nearest || nearest[2 /* isFailureView */]) {
       return () => null
     }
-    const [parentRouteId] = nearest
+    const [parentRouteId, parentMatch] = nearest
+    // A child match provides its own context.
+    Vue.provide(matchContext, [parentRouteId, parentMatch, true])
     const router = useRouter()
 
     const outlet = useRouterStore(
@@ -261,12 +263,11 @@ export const Outlet = Vue.defineComponent({
           (isServer ?? router.isServer)
             ? router.stores.byRoute?.get(parentRouteId)
             : matches.find((match) => match.routeId === parentRouteId)
-        return (
-          parent &&
-          (parent._notFound || parent._error
-            ? parent
-            : matches[parent.index + 1]?.routeId)
-        )
+        const next = parent && matches[parent.index + 1]
+        return parent?._notFound || parent?._error
+          ? parent
+          : // A route that failed itself gives up the pages below it.
+            (!parent?.error || next?.status !== 'pending') && next?.routeId
       },
     )
 
