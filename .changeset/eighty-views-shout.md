@@ -10,7 +10,7 @@ Render load errors and not-found views in the nearest handling layout's outlet o
 
 When a layout displays the failure of a route below it, the `head`, `scripts` and `headers` of the failed route do not apply. Set response headers that the error page needs, such as `Cache-Control` or a content security policy, on the layout. The hidden route can have the `status` `'pending'` in `router.state.matches`, although nothing loads. The devtools show the state "Active" for the routes of such a page.
 
-Report load errors with `onError`. In React and Solid, `onCatch` and `defaultOnCatch` used to run for load errors, too. They now only run for errors thrown while rendering, as in Vue, and React no longer prints load errors in the console.
+`onCatch` and `defaultOnCatch` still run for load errors, once for each error that a route displays, and now in Vue, too. No error boundary catches a load error any more, so there is no `componentStack`, and React neither prints the error nor calls `onCaughtError`. If you report errors with `createRoot(container, { onCaughtError })`, set `defaultOnCatch` as well.
 
 Lazy component import errors surface during rendering. An error in a component's own `preload()` no longer fails the load, and the component renders. Use `beforeLoad` or `loader` for redirects, not component `preload` callbacks. Failures in `route.lazy()` still count as route load errors.
 
