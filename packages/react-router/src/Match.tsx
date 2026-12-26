@@ -10,7 +10,7 @@ import {
 import { isServer } from '@tanstack/router-core/isServer'
 import { CatchBoundary, ErrorComponent } from './CatchBoundary'
 import { useRouter } from './useRouter'
-import { matchContext } from './matchContext'
+import { failureViewContext, matchContext } from './matchContext'
 import { DefaultGlobalNotFound } from './not-found'
 import { ScrollRestoration } from './scroll-restoration'
 import { ClientOnly } from './ClientOnly'
@@ -289,16 +289,18 @@ export const Outlet = React.memo(function OutletImpl() {
 
   const router = useRouter()
   const routeId = React.useContext(matchContext)!
+  const isFailureView = React.useContext(failureViewContext) === router
 
   const select = (matches: Array<AnyRouteMatch>) => {
     const parent =
       (isServer ?? router.isServer)
         ? router.stores.byRoute?.get(routeId)
         : matches.find((match) => match.routeId === routeId)
-    return (
-      parent &&
-      (parent._notFound || parent._error ? parent : matches[parent.index + 1])
-    )
+    const next = parent && matches[parent.index + 1]
+    return parent?._notFound || parent?._error
+      ? !isFailureView && parent
+      : // A route that failed itself gives up the pages below it.
+        (!parent?.error || next?.status !== 'pending') && next
   }
   const child =
     (isServer ?? router.isServer)
@@ -313,14 +315,14 @@ export const Outlet = React.memo(function OutletImpl() {
     // The root's outlet restores scroll like the page it replaces. The client
     // renders the same two slots, otherwise `useId` differs below.
     return (
-      <>
+      <failureViewContext.Provider value={router}>
         {renderFallback(router, child)}
         {(isServer ?? router.isServer) &&
         routeId === rootRouteId &&
         router.options.scrollRestoration ? (
           <ScrollRestoration />
         ) : null}
-      </>
+      </failureViewContext.Provider>
     )
   }
 
