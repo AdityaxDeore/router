@@ -12,6 +12,7 @@ import { nearestMatchContext } from './matchContext'
 import { SafeFragment } from './SafeFragment'
 import { ScrollRestoration } from './scroll-restoration'
 import { ClientOnly } from './ClientOnly'
+import { asError } from './utils'
 import {
   nonRouteComponentContext,
   renderInNonRouteComponentContext,
@@ -228,14 +229,6 @@ function matchView(routeId: string) {
     )
   }
 }
-
-// Match Solid.ErrorBoundary without changing the value exposed by the router.
-const asError = (thrown: unknown) =>
-  thrown instanceof Error
-    ? thrown
-    : new Error(typeof thrown === 'string' ? thrown : 'Unknown error', {
-        cause: thrown,
-      })
 
 /** Pending UI, if there is any. */
 export function renderPendingComponent(

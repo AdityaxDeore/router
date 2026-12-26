@@ -1158,6 +1158,11 @@ export class RouterCore<
   _cache = new Map<string, AnyRouteMatch>()
   /** Accepted semantic lane, excluding temporary pending presentation. */
   _committed: Array<AnyRouteMatch> = []
+  /** Solid reports load errors like its own error boundary. */
+  declare _report?: (
+    report: (error: unknown) => void,
+    error: unknown,
+  ) => Promise<void>
 
   // Must build in constructor
   stores!: RouterStores<TRouteTree>

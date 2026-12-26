@@ -568,7 +568,7 @@ export const Route = createFileRoute('/posts')({
 
 ### Handling Errors with `routeOptions.onCatch`
 
-`onCatch` reports exceptions caught during rendering. TanStack Router renders known load failures directly, so they don't trigger `onCatch` during navigation or hydration.
+TanStack Router calls `onCatch` on the route whose `errorComponent` displays the error, whether a load has failed or a component has thrown while rendering. Set `defaultOnCatch` on the router to report the errors of all other routes.
 
 ```tsx
 // src/routes/posts.tsx

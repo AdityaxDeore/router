@@ -272,7 +272,7 @@ type loaderDeps = (opts: { search: TFullSearchSchema }) => Record<string, any>
 
 - Type: `(error: any) => void`
 - Optional
-- Called for route load errors, including failures in `beforeLoad`, `loader`, and `route.lazy()`, and for a redirect thrown by this route that cannot be followed. Lazy component imports surface errors when the component renders. Use `onCatch` for exceptions caught during rendering.
+- Called for route load errors, including failures in `beforeLoad`, `loader`, and `route.lazy()`, and for a redirect thrown by this route that cannot be followed. Lazy component imports surface errors when the component renders. To report every error that a user sees, use `onCatch`.
 - If this function throws a [`redirect`](./redirectFunction.md), the redirect replaces the original error and becomes control flow for the current navigation or preload operation. If it throws a not-found result, that result replaces the original error in the current match lane.
 
 ### `onEnter` property
@@ -302,7 +302,8 @@ type loaderDeps = (opts: { search: TFullSearchSchema }) => Record<string, any>
 
 - Type: `(error: unknown) => void` in React and Vue; `(error: Error) => void` in Solid
 - Optional - Defaults to `routerOptions.defaultOnCatch`
-- Called for exceptions caught during rendering. Use `onError` on the failing route for load errors.
+- Called in the browser with the error that the `errorComponent` of this route displays: one thrown while rendering, or a load error of this route or of a route below it that has no `errorComponent` of its own.
+- An error that the server has rendered is reported while the page hydrates. The error of a preload is not reported, because no one sees it.
 
 ### `remountDeps` method
 
