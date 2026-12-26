@@ -54,7 +54,10 @@ export function Transitioner() {
   Solid.onMount(() => {
     const loaded = _openLocation(router)
     if (loaded) {
-      router.emit('onRendered', getLocationChangeInfo(loaded, loaded))
+      router.emit({
+        type: 'onRendered',
+        ...getLocationChangeInfo(loaded, loaded),
+      })
     }
   })
 
