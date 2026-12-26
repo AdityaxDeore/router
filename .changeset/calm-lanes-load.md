@@ -35,6 +35,5 @@ Changes:
 Removed or changed internals:
 
 - `RouterStores` has no `ids`, `getMatchStore()` and stores per route any more. `matches` and `published` are plain list stores, and `byRoute` is a `Map` of matches that only exists on the server.
-- `router.emit()` takes the event type and the navigation info, and `router.startViewTransition()` takes the navigation info as its second argument.
 - `router.buildAndCommitLocation()` is gone. Use `router.navigate()`.
 - `getInitialRouterState()` and the `publicHref` navigation option are gone.
