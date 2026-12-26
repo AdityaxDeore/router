@@ -22,7 +22,10 @@ export function useTransitionerSetup() {
     Vue.onUnmounted(router.history.subscribe(router.load))
     const loaded = _openLocation(router)
     if (loaded) {
-      router.emit('onRendered', getLocationChangeInfo(loaded, loaded))
+      router.emit({
+        type: 'onRendered',
+        ...getLocationChangeInfo(loaded, loaded),
+      })
     }
   })
 }

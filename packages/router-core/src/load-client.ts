@@ -1452,7 +1452,7 @@ async function runClientTransaction(
     type: 'onLoad' | 'onBeforeRouteMount' | 'onResolved' | 'onRendered',
   ) => {
     if (router._tx === tx) {
-      router.emit(type, changeInfo)
+      router.emit({ type, ...changeInfo })
     }
   }
   // Only an acknowledged fallback owns a minimum. Recheck at the commit
@@ -1496,7 +1496,7 @@ async function runClientTransaction(
         emit('onRendered')
       }
     })
-  }, changeInfo)
+  })
 }
 
 export async function loadClientRoute(
@@ -1525,7 +1525,7 @@ export async function loadClientRoute(
   // this one.
   for (const type of ['onBeforeNavigate', 'onBeforeLoad'] as const) {
     if (!preflight.signal.aborted) {
-      router.emit(type, changeInfo)
+      router.emit({ type, ...changeInfo })
     }
   }
   if (preflight.signal.aborted) {

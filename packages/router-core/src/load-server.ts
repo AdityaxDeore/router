@@ -439,8 +439,8 @@ export async function loadServerRoute(
 
     if (router.subscribers.size) {
       const changeInfo = getLocationChangeInfo(next)
-      router.emit('onBeforeNavigate', changeInfo)
-      router.emit('onBeforeLoad', changeInfo)
+      router.emit({ type: 'onBeforeNavigate', ...changeInfo })
+      router.emit({ type: 'onBeforeLoad', ...changeInfo })
     }
     signal?.throwIfAborted()
     // Keep forwarding cancellation until the awaited lane is accepted.
