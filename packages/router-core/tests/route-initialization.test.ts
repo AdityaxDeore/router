@@ -1,6 +1,8 @@
+import { createMemoryHistory } from '@tanstack/history'
 import { afterEach, expect, test, vi } from 'vitest'
 import { BaseRootRoute, BaseRoute } from '../src'
 import { processRouteTree } from '../src/new-process-route-tree'
+import { createTestRouter } from './routerTestUtils'
 import type { AnyRoute } from '../src'
 
 afterEach(() => vi.restoreAllMocks())
@@ -57,4 +59,25 @@ test('normalizes nested route IDs without changing pathless layout paths', () =>
   expect(item.fullPath).toBe('/items/$id/')
   expect(item.to).toBe('/items/$id')
   expect(routesById[item.id]).toBe(item)
+})
+
+test('sets up routes the way a generated route tree does', async () => {
+  const component = () => null
+  const root = new BaseRootRoute({})
+  const settingsImport: any = new BaseRoute({
+    getParentRoute: () => root,
+    path: '/',
+  })
+  const settings: AnyRoute = settingsImport
+    .update({ id: '/settings', path: '/settings' })
+    .updateLoader({ loader: () => 'data' })
+    .lazy(() => Promise.resolve({ options: { component } }))
+  const router = createTestRouter({
+    routeTree: root._addFileChildren({ settings })._addFileTypes(),
+    history: createMemoryHistory({ initialEntries: ['/settings'] }),
+  })
+  await router.load()
+
+  expect(router.state.matches.at(-1)!.loaderData).toBe('data')
+  expect(settings.options.component).toBe(component)
 })

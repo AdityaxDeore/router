@@ -1,5 +1,5 @@
-import { defineComponent } from 'vue'
-import { cleanup, render, screen } from '@testing-library/vue'
+import { defineComponent, readonly, ref } from 'vue'
+import { cleanup, fireEvent, render, screen } from '@testing-library/vue'
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest'
 
 import {
@@ -11,7 +11,7 @@ import {
   getRouteApi,
 } from '../src'
 
-import type { RouterHistory } from '../src'
+import type { AnyRoute, RouterHistory } from '../src'
 
 let history: RouterHistory
 
@@ -75,6 +75,47 @@ describe('createRoute has the same hooks as getRouteApi', () => {
       expect(route[hookName as keyof typeof route]).toBeDefined()
     },
   )
+})
+
+// Production creates the `Link` of a route on first read.
+describe.each(['test', 'production'])('Link of a route in %s', (env) => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('keeps its element when the route is part of readonly state', async () => {
+    vi.stubEnv('NODE_ENV', env)
+    vi.resetModules()
+    const pkg = await import('../src')
+    const rootRoute = pkg.createRootRoute()
+    const indexRoute: AnyRoute = pkg.createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      component: defineComponent({
+        setup() {
+          const state = readonly({ route: indexRoute })
+          const count = ref(0)
+          return () => (
+            <>
+              <state.route.Link to="/">Index</state.route.Link>
+              <button onClick={() => count.value++}>Count {count.value}</button>
+            </>
+          )
+        },
+      }),
+    })
+    const router = pkg.createRouter({
+      routeTree: rootRoute.addChildren([indexRoute]),
+      history: pkg.createBrowserHistory(),
+    })
+    render(<pkg.RouterProvider router={router} />)
+    const link = await screen.findByText('Index')
+
+    fireEvent.click(screen.getByText('Count 0'))
+
+    expect(await screen.findByText('Count 1')).toBeInTheDocument()
+    expect(screen.getByText('Index')).toBe(link)
+  })
 })
 
 /* disabled until HMR bug is fixed 
