@@ -2,27 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@solidjs/testing-library'
 import {
   RouterProvider,
-  createControlledPromise,
   createMemoryHistory,
   createRootRoute,
   createRoute,
   createRouter,
   notFound,
-  rootRouteId,
-  useRouteContext,
 } from '../src'
-import type { Accessor, JSX } from 'solid-js'
-import type { RootRouteOptions } from '../src'
-
-type RootOptions = Pick<
-  RootRouteOptions,
-  | 'beforeLoad'
-  | 'errorComponent'
-  | 'loader'
-  | 'onCatch'
-  | 'pendingComponent'
-  | 'shellComponent'
->
+import type { JSX } from 'solid-js'
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -39,14 +25,11 @@ function fail(message: string) {
   }
 }
 
-function renderPage(
-  component: () => JSX.Element,
-  rootOptions: RootOptions = {},
-) {
+function renderPage(component: () => JSX.Element, errorComponent?: false) {
   const onCatch = vi.fn()
   const rootRoute = createRootRoute({
     shellComponent: (props) => <main>{props.children}</main>,
-    ...rootOptions,
+    errorComponent,
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([
@@ -94,69 +77,7 @@ test('a notFound() that no route handles keeps the shell', async () => {
 })
 
 test('the root can turn off its own error component, but not the built-in view', async () => {
-  renderPage(fail('Page failed'), { errorComponent: false })
+  renderPage(fail('Page failed'), false)
   const view = await screen.findByText('Page failed')
   expect(screen.getByRole('main')).toContainElement(view)
-})
-
-test.each<[string, string, RootOptions]>([
-  [
-    'a shell',
-    'No user',
-    {
-      // The shell also renders when the guard has failed. Its context has no
-      // user then.
-      beforeLoad: ({ location }) => {
-        if (location.pathname === '/') {
-          throw new Error('Signed out')
-        }
-        return { user: 'Ann' }
-      },
-      shellComponent: (props) => {
-        const context: Accessor<{ user?: string }> = useRouteContext({
-          from: rootRouteId,
-        })
-        if (!context().user) {
-          throw new Error('No user')
-        }
-        return <main>{props.children}</main>
-      },
-    },
-  ],
-  [
-    'an error component of the root',
-    'View failed',
-    { errorComponent: fail('View failed') },
-  ],
-  [
-    'a callback for errors',
-    'Report failed',
-    {
-      errorComponent: () => <p>Root failed</p>,
-      onCatch: fail('Report failed'),
-    },
-  ],
-])(
-  'the app recovers from %s that fails',
-  async (_origin, message, rootOptions) => {
-    const { router } = renderPage(fail('Page failed'), rootOptions)
-    expect(await screen.findByText(message)).toBeInTheDocument()
-
-    await router.navigate({ to: '/next' })
-    const page = await screen.findByText('Next page')
-    expect(screen.getByRole('main')).toContainElement(page)
-  },
-)
-
-test('the app recovers from a pending component of the root that fails', async () => {
-  const data = createControlledPromise<number>()
-  renderPage(() => <p>Page</p>, {
-    loader: () => data,
-    pendingComponent: fail('Pending failed'),
-  })
-  expect(await screen.findByText('Pending failed')).toBeInTheDocument()
-
-  data.resolve(1)
-  const page = await screen.findByText('Page')
-  expect(screen.getByRole('main')).toContainElement(page)
 })

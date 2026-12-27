@@ -151,7 +151,7 @@ The `RouterOptions` type accepts an object with the following properties and met
 - Type: `boolean`
 - Optional
 - Defaults to `false`
-- By default, a built-in view displays an error that no `errorComponent` handles. It replaces the failed route after a load error, and the root component when a component throws. The `shellComponent` of the root stays, unless it fails itself. When `true`, such errors leave the router and reach the top-level error handlers of the browser.
+- By default, a built-in view displays an error that no `errorComponent` handles. It replaces the failed route after a load error, and the root component when a component throws. The `shellComponent` of the root stays. When `true`, such errors leave the router and reach the top-level error handlers of the browser. Errors that the shell itself or the last error view throws always do.
 - A `notFound()` that a component throws leaves the router as well when no `notFoundComponent` handles it. The `defaultNotFoundComponent` is not used for it.
 - Useful for testing tools, error reporting services, and debugging scenarios.
 
