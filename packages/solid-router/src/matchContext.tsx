@@ -6,6 +6,11 @@ export type NearestMatchContextValue = readonly [
   match: Solid.Accessor<AnyRouteMatch | undefined>,
   /** What the links of the route build from. Only in the browser. */
   location?: Solid.Accessor<ParsedLocation>,
+  /**
+   * A view that an outlet displays for a failure has no outlet of its own. It
+   * would display itself again.
+   */
+  isFailureView?: boolean,
 ]
 
 const defaultNearestMatchContext: NearestMatchContextValue = [
