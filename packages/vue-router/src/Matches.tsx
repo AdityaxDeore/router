@@ -1,7 +1,11 @@
 import * as Vue from 'vue'
 import { isServer } from '@tanstack/router-core/isServer'
 import { useRouterStore } from './routerStores'
-import { CatchBoundary } from './CatchBoundary'
+import {
+  ErrorComponent,
+  renderCatchBoundary,
+  renderErrorView,
+} from './CatchBoundary'
 import { useRouter } from './useRouter'
 import { useTransitionerSetup } from './Transitioner'
 import { matchContext } from './matchContext'
@@ -74,19 +78,19 @@ const MatchesInner = Vue.defineComponent({
         return childElement
       }
 
-      return Vue.h(CatchBoundary, {
-        getResetKey: () => matches.value,
-        onCatch:
-          process.env.NODE_ENV !== 'production'
-            ? (error: unknown) => {
-                console.warn(
-                  `Warning: The following error wasn't caught by any route! Check the shellComponent, the error, not-found and pending component and the onCatch of your RootRoute, or the defaults of your router.`,
-                  error,
-                )
-              }
-            : undefined,
-        children: childElement,
-      })
+      return renderCatchBoundary(
+        () => matches.value,
+        childElement,
+        (error, reset) => renderErrorView(ErrorComponent, error, reset),
+        process.env.NODE_ENV !== 'production'
+          ? (error) => {
+              console.warn(
+                `Warning: The following error wasn't caught by any route! Check the shellComponent, the error, not-found and pending component and the onCatch of your RootRoute, or the defaults of your router.`,
+                error,
+              )
+            }
+          : undefined,
+      )
     }
   },
 })

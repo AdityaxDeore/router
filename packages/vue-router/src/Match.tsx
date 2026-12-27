@@ -95,7 +95,7 @@ export const Match = Vue.defineComponent({
           (routeErrorComponent || routeNotFoundComponent)
         ) {
           content = renderCatchBoundary(
-            match,
+            () => match,
             content,
             (error: any, reset) => {
               const missing = isNotFound(error)
