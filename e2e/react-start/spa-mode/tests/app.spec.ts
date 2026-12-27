@@ -91,7 +91,7 @@ test.describe('SPA mode', () => {
     request,
   }) => {
     const shell = await (await request.get('/')).text()
-    expect(shell).toContain('SPA Mode E2E Test')
+    expect(shell).toContain('<title>SPA Mode E2E Test</title>')
     expect(shell).not.toContain('The start page')
 
     await page.goto('/')
