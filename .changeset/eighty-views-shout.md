@@ -36,6 +36,8 @@ Only routes with children display unknown URLs. When only `/posts/$postId` exist
 
 An unknown URL below a layout whose `notFoundComponent` is in a `route.lazy()` file hydrates without a mismatch.
 
+An `<Outlet />` inside the view that a layout displays for such a failure renders nothing. For an unknown URL, a `notFoundComponent` with an `<Outlet />` used to render itself without end.
+
 The built-in error view is a `<details>` element without inline styles. Opening and closing it no longer submits a form around it, and screen readers announce whether it is open.
 
 A page that navigates from an effect right after it appears, for example to remove `?saved=true`, keeps the background refresh of its data. The stale data used to stay on screen.
