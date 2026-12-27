@@ -1,11 +1,6 @@
 import * as Vue from 'vue'
 import { isServer } from '@tanstack/router-core/isServer'
 import { useRouterStore } from './routerStores'
-import {
-  ErrorComponent,
-  renderCatchBoundary,
-  renderErrorView,
-} from './CatchBoundary'
 import { useRouter } from './useRouter'
 import { useTransitionerSetup } from './Transitioner'
 import { matchContext } from './matchContext'
@@ -71,26 +66,7 @@ const MatchesInner = Vue.defineComponent({
 
     return () => {
       const routeId = rootRouteId.value
-      const childElement = routeId ? Vue.h(Match, { routeId }) : Vue.h('div')
-
-      // If disableGlobalCatchBoundary is true, don't wrap in CatchBoundary
-      if (router.options.disableGlobalCatchBoundary) {
-        return childElement
-      }
-
-      return renderCatchBoundary(
-        () => matches.value,
-        childElement,
-        (error, reset) => renderErrorView(ErrorComponent, error, reset),
-        process.env.NODE_ENV !== 'production'
-          ? (error) => {
-              console.warn(
-                `Warning: The following error wasn't caught by any route! Check the shellComponent, the error, not-found and pending component and the onCatch of your RootRoute, or the defaults of your router.`,
-                error,
-              )
-            }
-          : undefined,
-      )
+      return routeId ? Vue.h(Match, { routeId }) : Vue.h('div')
     }
   },
 })

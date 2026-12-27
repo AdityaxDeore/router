@@ -1,7 +1,6 @@
 import * as Solid from 'solid-js'
 import { replaceEqualDeep, rootRouteId } from '@tanstack/router-core'
 import { isServer } from '@tanstack/router-core/isServer'
-import { CatchBoundary } from './CatchBoundary'
 import { useRouter } from './useRouter'
 import { Transitioner } from './Transitioner'
 import { nearestMatchContext } from './matchContext'
@@ -63,33 +62,11 @@ function MatchesInner() {
   const routeId = () => match()?.routeId
   const nearestMatch = [routeId, match] as const
 
-  const matchComponent = () => (
-    <Solid.Show when={routeId()} keyed>
-      {matchView}
-    </Solid.Show>
-  )
-
   return (
     <nearestMatchContext.Provider value={nearestMatch}>
-      {router.options.disableGlobalCatchBoundary ? (
-        matchComponent()
-      ) : (
-        <CatchBoundary
-          getResetKey={match}
-          onCatch={
-            process.env.NODE_ENV !== 'production'
-              ? (error) => {
-                  console.warn(
-                    `Warning: The following error wasn't caught by any route! Check the shellComponent, the error, not-found and pending component and the onCatch of your RootRoute, or the defaults of your router.`,
-                    error,
-                  )
-                }
-              : undefined
-          }
-        >
-          {matchComponent()}
-        </CatchBoundary>
-      )}
+      <Solid.Show when={routeId()} keyed>
+        {matchView}
+      </Solid.Show>
     </nearestMatchContext.Provider>
   )
 }
