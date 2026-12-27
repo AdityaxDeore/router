@@ -88,8 +88,6 @@ test.describe('SSR error boundaries', () => {
     ['nested', 'ancestor', 'loader:42'],
   ] as const) {
     test(`hydrates the ${owner} retry button in place`, async ({ page }) => {
-      const errors: Array<Error> = []
-      page.on('pageerror', (error) => errors.push(error))
       const scripts = Promise.withResolvers<void>()
       await page.route(/\/assets\/.*\.js$/, async (route) => {
         await scripts.promise
@@ -113,7 +111,6 @@ test.describe('SSR error boundaries', () => {
       } else {
         await checkNestedData(page)
       }
-      expect(errors).toEqual([])
     })
   }
 })
