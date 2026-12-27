@@ -306,15 +306,24 @@ function createLinkParts(
   ]
 }
 
-// Options that decide where and how a Link navigates and whether it is active.
-const STATE_KEYS = [
-  'to',
+// In a template, `<Link replace>` passes an empty string. Vue turns it into `true`
+// only for a prop that is declared as a boolean.
+const flag = { type: [Boolean, Object], default: undefined }
+const SWITCHES = [
   'replace',
   'resetScroll',
   'hashScrollIntoView',
   'startTransition',
   'viewTransition',
   'ignoreBlocker',
+  'reloadDocument',
+  'disabled',
+] as const
+
+// Options that decide where and how a Link navigates and whether it is active.
+const STATE_KEYS = [
+  ...SWITCHES,
+  'to',
   'params',
   'search',
   'hash',
@@ -323,7 +332,6 @@ const STATE_KEYS = [
   'unsafeRelative',
   'from',
   'href',
-  'disabled',
 ] as const
 
 // Options the Link consumes; every other option is an element prop.
@@ -334,7 +342,6 @@ const LINK_OPTIONS = [
   'inactiveProps',
   'preload',
   'preloadDelay',
-  'reloadDocument',
 ] as const
 const LINK_OPTION_KEYS = new Set<string>([...LINK_OPTIONS, 'children'])
 
@@ -527,7 +534,12 @@ function defineLink(Component: any, isCustom?: boolean) {
   return Vue.defineComponent({
     name: 'Link',
     inheritAttrs: false,
-    props: [...LINK_OPTIONS, 'target'],
+    props: Object.fromEntries(
+      [...LINK_OPTIONS, 'target'].map((key) => [
+        key,
+        SWITCHES.includes(key as any) ? flag : null,
+      ]),
+    ),
     setup(props, { slots }) {
       const instance = Vue.getCurrentInstance()!
       const rawProps = Vue.toRaw(props) as AnyLinkPropsOptions
