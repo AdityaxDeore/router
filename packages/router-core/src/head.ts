@@ -297,19 +297,22 @@ type SharedElement = Element & { _users?: number }
 const elements = new Map<string, SharedElement>()
 
 /**
- * Adds a tag to the document or takes over the element that another updater or,
- * with `hydrate`, the server has added for it. Returns a function that gives it
- * up. With `keepStyles`, a stylesheet of the server stays in the document.
+ * Adds a tag to the document or takes over the element that another updater has
+ * added for it, or the server: `served` are the elements of a document that
+ * hydrates. Returns a function that gives it up. With `keepStyles`, a stylesheet
+ * of the server stays in the document.
  */
-function insertTag(tag: RouterManagedTag, key: string, hydrate: boolean) {
+function insertTag(
+  tag: RouterManagedTag,
+  key: string,
+  served: Array<SharedElement>,
+) {
   let element = elements.get(key)
   // Something else can have removed the element from the document.
   if (!element?.isConnected) {
+    const hash = served[0] && getHash(key)
     element =
-      (hydrate &&
-        document.querySelector<SharedElement>(
-          `[${hashAttribute}="${getHash(key)}"]`,
-        )) ||
+      served.find((other) => other.getAttribute(hashAttribute) === hash) ||
       createElement(tag)
   }
   if (tag.tag === 'title') {
@@ -362,6 +365,10 @@ export function createTagUpdater(
         wanted.set(JSON.stringify(tag), tag)
       }
     }
+    const served =
+      hydrate && !scripts && (head || wanted.size)
+        ? [...document.querySelectorAll<SharedElement>(`[${hashAttribute}]`)]
+        : []
     // First, because a script of which the document has a copy does not run.
     for (const [key, remove] of removers) {
       if (!wanted.has(key)) {
@@ -375,19 +382,17 @@ export function createTagUpdater(
           key,
           scripts
             ? injectScript(tag.attrs, tag.children, hydrate)
-            : insertTag(tag, key, hydrate),
+            : insertTag(tag, key, served),
         )
       }
     }
-    if (head && hydrate) {
+    if (head) {
       // The browser can have other values, for example the theme of the visitor.
-      document
-        .querySelectorAll<SharedElement>(`[${hashAttribute}]`)
-        .forEach((element) => {
-          if (!element._users) {
-            element.remove()
-          }
-        })
+      for (const element of served) {
+        if (!element._users) {
+          element.remove()
+        }
+      }
     }
     hydrate = false
   }

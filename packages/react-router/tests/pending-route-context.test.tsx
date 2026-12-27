@@ -409,10 +409,9 @@ test('a layout keeps its context while the code of its error view loads', async 
   await act(async () => {
     await router.preloadRoute({ to: '/team' })
     void router.navigate({ to: '/team/$member', params: { member: '1' } })
-    await new Promise((resolve) => setTimeout(resolve, 10))
   })
+  expect(await screen.findByText('Loading member')).toBeVisible()
   expect(screen.getByRole('heading')).toHaveTextContent('Editor')
-  expect(screen.getByText('Loading member')).toBeVisible()
 
   await act(async () => {
     navigation = router.navigate({
