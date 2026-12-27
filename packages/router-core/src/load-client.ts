@@ -1,6 +1,7 @@
 // Keep this filename free of a secondary extension so declaration generation
 // can rewrite relative imports for both ESM and CJS.
 import { parseHref } from '@tanstack/history'
+import { isSpaMode } from '@tanstack/router-core/isSpaMode'
 import {
   _getAssetMatches,
   _getRenderedMatches,
@@ -44,6 +45,7 @@ import {
   getLocationChangeInfo,
   getShownLocation,
 } from './router'
+import { getShellMatches, leaveShell } from './spa-shell'
 import { dehydrateSsrMatchId } from './ssr/ssr-match-id'
 import { deepEqual, isPromise } from './utils'
 import type { AnyRouteMatch } from './Matches'
@@ -1162,7 +1164,11 @@ async function restoreLane(
     : // The server does not know what a mask hides.
       (location.maskedLocation ?? location)
   router.stores.location.set(location)
-  const candidates = router.matchRoutes(location, { _controller: controller })
+  const own = router.matchRoutes(location, { _controller: controller })
+  const candidates =
+    isSpaMode && dehydratedMatches.length < 2
+      ? getShellMatches(router, own, controller)
+      : own
 
   const miss = candidates.find((match) => match._outlet)
   if (miss) {
@@ -1261,9 +1267,9 @@ async function restoreLane(
 
   // Only what the server finished gets its route code prepared, and the
   // boundary its pending UI. A route file that cannot be imported fails
-  // hydration.
+  // hydration. The boundary of a shell is a match that the server did not send.
   await Promise.all(
-    candidates.slice(0, verified).map((match, index) => {
+    candidates.slice(0, isSpaMode ? Infinity : verified).map((match, index) => {
       const route = getRoute(router, match)
       const prepare = () =>
         Promise.all([
@@ -1296,6 +1302,9 @@ async function restoreLane(
       status: 'pending',
       ssr: match.ssr === 'data-only' ? 'data-only' : false,
     }
+    if (isSpaMode) {
+      router._shell = presented
+    }
     router._preflight = undefined
     router._handoff = () => {
       router._handoff = undefined
@@ -1306,11 +1315,13 @@ async function restoreLane(
         router._committed === committed &&
         !signal.aborted
       ) {
-        return [
-          controller,
-          candidates.map((match) => ({ ...match })),
-          committed.length,
-        ]
+        return isSpaMode && candidates !== own
+          ? leaveShell(router, controller)
+          : [
+              controller,
+              candidates.map((match) => ({ ...match })),
+              committed.length,
+            ]
       }
       abort(controller)
       return
