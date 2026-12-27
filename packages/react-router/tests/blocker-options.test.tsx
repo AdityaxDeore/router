@@ -1,12 +1,15 @@
 import {
   Activity,
   StrictMode,
+  Suspense,
+  startTransition,
+  use,
   useEffect,
   useLayoutEffect,
   useState,
 } from 'react'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import {
   Block,
   Navigate,
@@ -232,6 +235,58 @@ test('a blocker pauses while its component is hidden', async () => {
   fireEvent.click(screen.getByText('Hide'))
   void router.navigate({ to: '/other' })
   await screen.findByText('Other')
+})
+
+test('a blocker works as soon as its component is on screen', async () => {
+  let open!: () => void
+  await setup(() => {
+    const [isOpen, setIsOpen] = useState(false)
+    open = () => startTransition(() => setIsOpen(true))
+    return isOpen && <Block shouldBlockFn={() => true}>Form</Block>
+  })
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+  onTestFinished(() => void vi.unstubAllGlobals())
+  const asks = new Promise<boolean>((resolve) => {
+    // Its callback runs before the next task of React.
+    const observer = new MutationObserver(() => {
+      observer.disconnect()
+      resolve(asksBeforeUnload())
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+  })
+  open()
+  expect(await asks).toBe(true)
+})
+
+test('a blocker stays while a fallback hides its component', async () => {
+  let find!: (result: string) => void
+  const results = new Promise<string>((resolve) => (find = resolve))
+  const shouldBlockFn = vi.fn(() => false)
+  const Form = () => {
+    const [isSearching, setIsSearching] = useState(false)
+    useBlocker({ shouldBlockFn })
+    return (
+      <>
+        <button onClick={() => setIsSearching(true)}>Search</button>
+        {isSearching && <p>{use(results)}</p>}
+      </>
+    )
+  }
+  const router = await setup(() => (
+    <Suspense fallback="Searching">
+      <Form />
+    </Suspense>
+  ))
+  await act(async () => fireEvent.click(screen.getByText('Search')))
+  screen.getByText('Searching')
+  expect(asksBeforeUnload()).toBe(true)
+
+  await act(async () => find('Found'))
+  screen.getByText('Found')
+  void router.navigate({ to: '/other' })
+  await screen.findByText('Other')
+  expect(shouldBlockFn).toHaveBeenCalledTimes(1)
+  expect(asksBeforeUnload()).toBe(false)
 })
 
 test('a blocked page can save, switch its blocker off and then leave', async () => {
