@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { _blockNavigation, _idleBlocker } from '@tanstack/router-core'
 import { useRouter } from './useRouter'
+import { useLayoutEffect } from './utils'
 import type {
   AnyRouter,
   BlockerResolver,
@@ -42,10 +43,10 @@ export function useBlocker(
   const [resolver, setResolver] = React.useState<BlockerResolver>(_idleBlocker)
   const disabled = !!(opts as UseBlockerOpts | undefined)?.disabled
   // The arguments of the page on screen, not of a render that suspended.
-  const latest = React.useMemo<{ args?: _BlockerArgs }>(
+  const latest = React.useMemo<{ args?: _BlockerArgs; stop?: () => void }>(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- another history gets a blocker of its own
-    [router.history],
+    [router, router.history],
   )
   // A child can navigate in a layout effect: those run after all insertion
   // effects.
@@ -56,13 +57,22 @@ export function useBlocker(
     }
   })
 
-  React.useEffect(
-    () =>
-      disabled
-        ? undefined
-        : _blockNavigation(router, () => latest.args, setResolver),
-    [router, latest, disabled],
-  )
+  const stop = () => {
+    latest.stop?.()
+    latest.stop = undefined
+  }
+  // A passive effect would start after the page is on screen. A layout effect
+  // would stop while a boundary hides the page behind its fallback.
+  useLayoutEffect(() => {
+    if (disabled) {
+      stop()
+    } else {
+      latest.stop ??= _blockNavigation(router, () => latest.args, setResolver)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `latest` is one per router
+  }, [latest, disabled])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `latest` is one per router
+  React.useEffect(() => stop, [latest])
 
   return resolver
 }
