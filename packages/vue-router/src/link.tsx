@@ -306,9 +306,6 @@ function createLinkParts(
   ]
 }
 
-// In a template, `<Link replace>` passes an empty string. Vue turns it into `true`
-// only for a prop that is declared as a boolean.
-const flag = { type: [Boolean, Object], default: undefined }
 const SWITCHES = [
   'replace',
   'resetScroll',
@@ -534,15 +531,21 @@ function defineLink(Component: any, isCustom?: boolean) {
   return Vue.defineComponent({
     name: 'Link',
     inheritAttrs: false,
-    props: Object.fromEntries(
-      [...LINK_OPTIONS, 'target'].map((key) => [
-        key,
-        SWITCHES.includes(key as any) ? flag : null,
-      ]),
-    ),
+    props: [...LINK_OPTIONS, 'target'],
     setup(props, { slots }) {
       const instance = Vue.getCurrentInstance()!
       const rawProps = Vue.toRaw(props) as AnyLinkPropsOptions
+      // In a template, `<Link replace>` passes an empty string. Vue itself would
+      // only read it as `true` for declared booleans, and check each of them
+      // whenever the parent renders the Link.
+      const readSwitches = () => {
+        for (const key of SWITCHES) {
+          if ((rawProps[key] as unknown) === '') {
+            rawProps[key] = true
+          }
+        }
+      }
+      readSwitches()
       let getOptions = () => rawProps
       if (!(isServer ?? useRouter()?.isServer)) {
         // Reading a prop from its proxy tracks it. One ref for all of them is
@@ -552,6 +555,7 @@ function defineLink(Component: any, isCustom?: boolean) {
         Vue.onBeforeUpdate(() => {
           if (vnode !== instance.vnode) {
             vnode = instance.vnode
+            readSwitches()
             Vue.triggerRef(options)
           }
         })
