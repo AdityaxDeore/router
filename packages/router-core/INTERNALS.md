@@ -287,15 +287,11 @@ own `CatchNotFound` around an `<Outlet />`. With `disableGlobalCatchBoundary` th
 root is a route like the others, so an error without a view leaves the router. In
 Vue even a rejected event handler would replace a working page otherwise.
 
-A second boundary surrounds all matches. It gets the errors of the root itself: of
-its shell, of a view that the root shows, or of the `onCatch` of the application.
-The router causes some of them. It renders the shell while the guard of the root
-still runs and after it has failed, so the shell can lack the context that its
-types promise. In the browser this boundary shows the built-in view until the next
-navigation. Without it, React and Solid would remove the application until the
-page is reloaded. Solid cannot replace a document that the server has rendered: if
-a shell that renders `<html>` fails while it hydrates, the page of the server
-stays, and only a reload helps.
+Nothing surrounds the root. An error of its shell, of a view that the root shows,
+or of the `onCatch` of the application reaches the framework, and React and Solid
+remove the application until the page is reloaded. The router causes some of these
+errors: it renders the shell while the guard of the root still runs and after it
+has failed, so the shell can lack the context that its types promise.
 
 A boundary never writes to a `notFound()` that it displays. The application can
 throw the same object again on another page, which can have its own view.
