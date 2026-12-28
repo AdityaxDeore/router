@@ -908,6 +908,7 @@ async function runClientTransaction(
     }
     const rendered = await router.startTransition(() => {
       router._pending = undefined
+      router._scroll.a = undefined
       commitMatches(router, tx, matches)
       emit('onLoad')
       emit('onBeforeRouteMount')

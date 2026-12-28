@@ -954,6 +954,7 @@ export interface ViewTransitionOptions {
         pathChanged: boolean
         hrefChanged: boolean
         hashChanged: boolean
+        action?: HistoryAction
       }) => Array<string> | false)
 }
 
@@ -1071,7 +1072,6 @@ export interface RouterCore<
   in out TRouterHistory extends RouterHistory = RouterHistory,
   in out TDehydrated extends Record<string, any> = Record<string, any>,
 > {
-  shouldViewTransition?: boolean | ViewTransitionOptions
   /** The matches that the last navigation rendered, for the lifecycle hooks. */
   _entered?: Array<AnyRouteMatch>
   /** Current client load transaction and owner of navigation writes. */
@@ -1140,6 +1140,8 @@ export class RouterCore<
     n: boolean // Reset scroll on the next render.
     // True until the current PUSH/REPLACE renders, so its hash owns window scroll.
     h?: boolean
+    v?: boolean | ViewTransitionOptions // `viewTransition` for the next page.
+    a?: HistoryAction // What the history did since the last page appeared.
     e?: boolean // Restoration enabled.
     s?: boolean // Snapshot/lifecycle listeners installed.
     r?: boolean // Render listener installed.
@@ -1972,7 +1974,7 @@ export class RouterCore<
             : undefined
       }
 
-      this.shouldViewTransition = next.viewTransition
+      this._scroll.v = next.viewTransition
 
       this.history[next.replace ? 'replace' : 'push'](shown.publicHref, state, {
         ignoreBlocker: next.ignoreBlocker,
@@ -1981,7 +1983,8 @@ export class RouterCore<
       // Without a subscribed adapter the history commit cannot trigger the
       // load itself. The same-location branch already loads directly.
       if (!this.history.subscribers.size) {
-        this.load({ action: { type: 'PUSH' } })
+        this._scroll.h = true
+        this.load()
       }
     }
 
@@ -2054,19 +2057,23 @@ export class RouterCore<
       return loadServerRoute(this, opts)
     }
 
-    if (opts?.action) {
-      this._scroll.h =
-        opts.action.type === 'PUSH' || opts.action.type === 'REPLACE'
+    const action = opts?.action?.type
+    if (action) {
+      const scroll = this._scroll
+      const isReplace = action === 'REPLACE'
+      scroll.h = isReplace || action === 'PUSH'
+      // A redirect keeps the action of its navigation.
+      scroll.a = (isReplace && scroll.a) || action
     }
     return loadClientRoute(this, opts)
   }
 
   // Apps wrap this function, so it works without `this`.
   startViewTransition = (update: () => Promise<void>): Promise<void> => {
+    const scroll = this._scroll
     // The navigation decides, otherwise the router default.
-    const transition: any =
-      this.shouldViewTransition ?? this.options.defaultViewTransition
-    this.shouldViewTransition = undefined
+    const transition: any = scroll.v ?? this.options.defaultViewTransition
+    scroll.v = undefined
 
     if (
       !transition ||
@@ -2077,12 +2084,13 @@ export class RouterCore<
     }
     const types =
       typeof transition.types === 'function'
-        ? transition.types(
-            getLocationChangeInfo(
+        ? transition.types({
+            ...getLocationChangeInfo(
               this.latestLocation,
               this.stores.resolvedLocation.get(),
             ),
-          )
+            action: scroll.a,
+          })
         : transition.types
     if (types === false) {
       return update()
@@ -2150,7 +2158,7 @@ export class RouterCore<
     }
     discard(this, (match) => selected.has(match.id))
 
-    this.shouldViewTransition = false
+    this._scroll.v = false
     return this.load(opts)
   }
 
